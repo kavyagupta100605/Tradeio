@@ -1,0 +1,36 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@import '../styles/tokens.css';
+
+@layer base {
+  html {
+    scroll-behavior: smooth;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  body {
+    background-color: var(--color-surface-muted);
+    color: var(--color-foreground);
+    font-family: var(--font-sans);
+    min-height: 100vh;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-primary);
+    outline-offset: 2px;
+  }
+}
+
+/* Safe bottom padding on mobile so fixed 4-tab nav never covers content */
+.mobile-nav-safe-bottom {
+  padding-bottom: calc(var(--mobile-nav-height) + 1rem);
+}
+
+@media (min-width: 768px) {
+  .mobile-nav-safe-bottom {
+    padding-bottom: 0;
+  }
+}
