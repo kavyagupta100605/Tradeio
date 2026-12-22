@@ -1,0 +1,130 @@
+// MarketBridge Phase 2 PostgreSQL Schema (Prisma ORM)
+// Run `npx prisma generate` after updating this file.
+// Run `npx prisma db push` or `npx prisma migrate dev` once DATABASE_URL is set.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+  RETAILER
+  ADMIN
+}
+
+enum KycStatus {
+  NOT_SUBMITTED
+  UNDER_REVIEW
+  APPROVED
+  REJECTED
+}
+
+enum AvailabilityStatus {
+  IN_STOCK
+  LOW_STOCK
+  OUT_OF_STOCK
+  UNAVAILABLE
+}
+
+model User {
+  id           String      @id @default(cuid())
+  email        String      @unique
+  passwordHash String
+  displayName  String
+  businessName String
+  role         UserRole    @default(RETAILER)
+  createdAt    DateTime    @default(now())
+  updatedAt    DateTime    @updatedAt
+
+  sessions   Session[]
+  kycProfile KycProfile?
+}
+
+model Session {
+  id        String   @id @default(cuid())
+  /// SHA-256 hash of the random cookie token (raw token is never stored in DB)
+  tokenHash String   @unique
+  userId    String
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([expiresAt])
+}
+
+model KycProfile {
+  id              String    @id @default(cuid())
+  userId          String    @unique
+  businessName    String
+  gstNumber       String    @unique
+  businessAddress String
+  documentNote    String?
+  status          KycStatus @default(UNDER_REVIEW)
+  reviewNotes     String?
+  submittedAt     DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model Category {
+  id          String    @id @default(cuid())
+  slug        String    @unique
+  name        String
+  description String?
+  products    Product[]
+}
+
+model Brand {
+  id       String    @id @default(cuid())
+  slug     String    @unique
+  name     String
+  products Product[]
+}
+
+model Product {
+  id           String           @id @default(cuid())
+  slug         String           @unique
+  title        String
+  brandId      String
+  categoryId   String
+  modelNumber  String?
+  description  String?
+  manufacturer String?
+  releaseYear  Int?
+  createdAt    DateTime         @default(now())
+  updatedAt    DateTime         @updatedAt
+
+  brand    Brand            @relation(fields: [brandId], references: [id])
+  category Category         @relation(fields: [categoryId], references: [id])
+  variants ProductVariant[]
+
+  @@index([brandId])
+  @@index([categoryId])
+}
+
+model ProductVariant {
+  id                 String             @id @default(cuid())
+  productId          String
+  sku                String             @unique
+  ram                String?
+  storage            String?
+  colorName          String
+  colorHex           String?
+  stockQuantity      Int                @default(0)
+  moq                Int                @default(1)
+  wholesalePrice     Int
+  mrp                Int?
+  availabilityStatus AvailabilityStatus @default(OUT_OF_STOCK)
+  updatedAt          DateTime           @updatedAt
+
+  product Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@index([productId])
+}

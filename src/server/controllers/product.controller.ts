@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { isAppError, toAppError } from '@/lib/errors/app-error';
 import { createServerRepositories } from '@/server/repositories';
+import { getSessionUserFromCookies } from '@/server/services/auth.service';
 import { ProductService } from '@/server/services/product.service';
 import { catalogQuerySchema } from '@/server/validators/catalog.validator';
 
@@ -39,7 +40,10 @@ export async function handleListProducts(searchParams: URLSearchParams) {
 
     const repos = createServerRepositories();
     const service = new ProductService(repos.products, repos.providerMode);
-    const result = await service.getAvailableListings(parsed.data, false);
+    const sessionUser =
+      repos.providerMode === 'backend' ? await getSessionUserFromCookies() : null;
+    const isAuthorizedRetailer = sessionUser?.kycStatus === 'APPROVED';
+    const result = await service.getAvailableListings(parsed.data, isAuthorizedRetailer);
 
     const facets =
       repos.providerMode === 'demo' && repos.demoInventory
@@ -66,7 +70,10 @@ export async function handleGetProductBySlug(slug: string) {
   try {
     const repos = createServerRepositories();
     const service = new ProductService(repos.products, repos.providerMode);
-    const result = await service.getProductDetail(slug, false);
+    const sessionUser =
+      repos.providerMode === 'backend' ? await getSessionUserFromCookies() : null;
+    const isAuthorizedRetailer = sessionUser?.kycStatus === 'APPROVED';
+    const result = await service.getProductDetail(slug, isAuthorizedRetailer);
 
     if (!result.product) {
       return NextResponse.json(
@@ -96,7 +103,10 @@ export async function handleGetProductVariants(slug: string) {
   try {
     const repos = createServerRepositories();
     const service = new ProductService(repos.products, repos.providerMode);
-    const result = await service.getProductDetail(slug, false);
+    const sessionUser =
+      repos.providerMode === 'backend' ? await getSessionUserFromCookies() : null;
+    const isAuthorizedRetailer = sessionUser?.kycStatus === 'APPROVED';
+    const result = await service.getProductDetail(slug, isAuthorizedRetailer);
 
     if (!result.product) {
       return NextResponse.json(

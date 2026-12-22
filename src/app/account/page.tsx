@@ -87,6 +87,14 @@ export default function AccountPage() {
                 </Button>
               ))}
             </div>
+            <div className="border-t border-border pt-3">
+              <Link
+                href="/account/kyc"
+                className="text-sm font-medium text-brand-primary hover:underline"
+              >
+                Open Phase 2 GST &amp; KYC Submission Form →
+              </Link>
+            </div>
           </CardContent>
         </Card>
       </main>
