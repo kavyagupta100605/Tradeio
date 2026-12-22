@@ -77,7 +77,23 @@ export async function POST(request: NextRequest) {
     });
 
     return NextResponse.json({ data: saved }, { status: 200 });
-  } catch {
+  } catch (error) {
+    const prismaCode =
+      typeof error === 'object' && error !== null && 'code' in error
+        ? String((error as { code?: unknown }).code)
+        : '';
+
+    if (prismaCode === 'P2002') {
+      return NextResponse.json(
+        {
+          code: 'GSTIN_ALREADY_EXISTS',
+          message:
+            'This GSTIN is already registered on another account. Please enter a different GSTIN.',
+        },
+        { status: 409 }
+      );
+    }
+
     return NextResponse.json(
       { code: 'INTERNAL_ERROR', message: 'Unable to submit KYC details right now.' },
       { status: 500 }

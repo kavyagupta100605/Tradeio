@@ -87,6 +87,7 @@ export const useCartStore = create<CartStoreState>()(
 
 interface WishlistStoreState {
   items: EnrichedWishlistItem[];
+  setItems: (items: EnrichedWishlistItem[]) => void;
   toggleItem: (
     productId: string,
     variantId?: string | null,
@@ -96,17 +97,31 @@ interface WishlistStoreState {
   clearWishlist: () => void;
 }
 
+function syncWishlistRequest(method: 'POST' | 'DELETE', payload?: Record<string, unknown>, query?: string) {
+  if (typeof window === 'undefined') return;
+  const url = query ? `/api/account/wishlist?${query}` : '/api/account/wishlist';
+  fetch(url, {
+    method,
+    credentials: 'include',
+    headers: payload ? { 'Content-Type': 'application/json' } : undefined,
+    body: payload ? JSON.stringify(payload) : undefined,
+  }).catch(() => {
+    // Keep optimistic client state if offline or guest
+  });
+}
+
 export const useWishlistStore = create<WishlistStoreState>()(
   persist(
-    (set) => ({
+    (set, get) => ({
       items: [],
-      toggleItem: (productId, variantId = null, meta) =>
-        set((state) => {
-          const exists = state.items.some((i) => i.productId === productId);
-          if (exists) {
-            return { items: state.items.filter((i) => i.productId !== productId) };
-          }
-          return {
+      setItems: (items) => set({ items }),
+      toggleItem: (productId, variantId = null, meta) => {
+        const exists = get().items.some((i) => i.productId === productId);
+        if (exists) {
+          set((state) => ({ items: state.items.filter((i) => i.productId !== productId) }));
+          syncWishlistRequest('DELETE', undefined, `productId=${encodeURIComponent(productId)}`);
+        } else {
+          set((state) => ({
             items: [
               ...state.items,
               {
@@ -117,13 +132,20 @@ export const useWishlistStore = create<WishlistStoreState>()(
                 ...meta,
               },
             ],
-          };
-        }),
-      removeItem: (productId) =>
+          }));
+          syncWishlistRequest('POST', { productId, variantId, ...meta });
+        }
+      },
+      removeItem: (productId) => {
         set((state) => ({
           items: state.items.filter((i) => i.productId !== productId),
-        })),
-      clearWishlist: () => set({ items: [] }),
+        }));
+        syncWishlistRequest('DELETE', undefined, `productId=${encodeURIComponent(productId)}`);
+      },
+      clearWishlist: () => {
+        set({ items: [] });
+        syncWishlistRequest('DELETE', undefined, 'clear=1');
+      },
     }),
     {
       name: 'marketbridge-wishlist',

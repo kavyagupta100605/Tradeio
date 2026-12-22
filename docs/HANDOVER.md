@@ -93,9 +93,15 @@ npm run build           # Production build verification
 
 ---
 
-## 5. Recommended Next Steps (Phase 2)
+## 5. Phase 2 Live Additions (Neon PostgreSQL + Prisma 6)
+- **Live PostgreSQL Tables (`prisma/schema.prisma`):** `User`, `Session`, `KycProfile`, `WishlistItem`, `Category`, `Brand`, `Product`, `ProductVariant`, `Order`, `OrderItem`, `OrderStatusEvent`.
+- **Auth & Role Mapping:** Split-screen `/login` & `/register`, bcrypt + SHA-256 DB session cookies (`mb_session`), `AuthSessionSync` syncing user name, `role` (`ADMIN` / `RETAILER`), and personal `userId`-mapped wishlist from Neon.
+- **KYC Workflow:** `/account/kyc` saves `UNDER_REVIEW` (`Being Reviewed`) in Neon; duplicate GSTIN returns clean `409`.
+- **My Account Hub:** `/account` shows all 10 module cards with `/account/[section]` (`profile` and `orders` tracking timeline live from Neon).
+- **Admin Panel (`/admin/*`):** Protected by `requireAdminSession()` (`role === 'ADMIN'`): `/admin/login`, `/admin` (KPI dashboard), `/admin/kyc` (Approve/Reject), `/admin/customers`, `/admin/products` (add/list/delete), and `/admin/orders` (update status + tracking events).
+- **Architecture Diagrams:** `docs/architecture/full-system-flow.md` & `docs/architecture/module-sitemaps.md`.
+
+## 6. Recommended Next Steps
 1. Optional polish: replace the 4 SVG phone silhouettes (`iphone-16-pro.svg`, `galaxy-s24-ultra.svg`, `galaxy-a55-5g.svg`, `oneplus-12.svg`) with photorealistic studio JPGs.
-2. Connect real authentication & database backend (`MARKETBRIDGE_DATA_PROVIDER=backend`).
-3. Implement real GST/KYC submission + document storage and admin approval workflow.
-4. Enable server-validated bulk checkout, MOQ enforcement, orders, and tracking timeline.
-5. Expand `src/lib/i18n/translations.ts` for full page-level translations (Phase 3).
+2. Add atomic DB checkout (`POST /api/account/orders`) for KYC-approved retailers against `ProductVariant` stock/MOQ.
+3. Expand `src/lib/i18n/translations.ts` for full page-level translations (Phase 3).

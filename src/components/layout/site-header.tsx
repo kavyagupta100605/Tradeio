@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { Globe, Heart, HelpCircle, MapPin, Search, ShoppingCart, User } from 'lucide-react';
+import { Globe, Heart, HelpCircle, LogOut, MapPin, Search, ShieldCheck, ShoppingCart, User } from 'lucide-react';
 import * as React from 'react';
 import { BrandLogo } from '@/components/common/brand-logo';
 import { MARKETPLACE_CATEGORIES, SITE_CONFIG, SUPPORTED_LANGUAGES } from '@/lib/config/site';
@@ -13,8 +13,13 @@ import type { LanguageCode } from '@/types';
 export function SiteHeader() {
   const router = useRouter();
   const [query, setQuery] = React.useState('');
+  const [accountOpen, setAccountOpen] = React.useState(false);
+  const accountMenuRef = React.useRef<HTMLDivElement>(null);
   const isAuthenticated = useAuthStore((state) => state.isAuthenticated);
   const displayName = useAuthStore((state) => state.displayName);
+  const role = useAuthStore((state) => state.role);
+  const clearSessionUser = useAuthStore((state) => state.clearSessionUser);
+  const setWishlistItems = useWishlistStore((state) => state.setItems);
   const cartCount = useCartStore((state) =>
     state.items.reduce((sum, item) => sum + item.quantity, 0)
   );
@@ -28,6 +33,33 @@ export function SiteHeader() {
   React.useEffect(() => {
     document.documentElement.lang = language;
   }, [language]);
+
+  React.useEffect(() => {
+    if (!accountOpen) return;
+    const handleOutside = (event: MouseEvent) => {
+      if (accountMenuRef.current && !accountMenuRef.current.contains(event.target as Node)) {
+        setAccountOpen(false);
+      }
+    };
+    const handleEscape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setAccountOpen(false);
+    };
+    document.addEventListener('mousedown', handleOutside);
+    document.addEventListener('keydown', handleEscape);
+    return () => {
+      document.removeEventListener('mousedown', handleOutside);
+      document.removeEventListener('keydown', handleEscape);
+    };
+  }, [accountOpen]);
+
+  const handleSignOut = async () => {
+    setAccountOpen(false);
+    await fetch('/api/auth/logout', { method: 'POST', credentials: 'include' });
+    clearSessionUser();
+    setWishlistItems([]);
+    router.push('/login');
+    router.refresh();
+  };
 
   const handleSearch = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -96,10 +128,10 @@ export function SiteHeader() {
             </label>
 
             <Link
-              href="/login"
-              className="inline-flex h-9 items-center rounded-md bg-brand-primary px-3.5 text-sm font-medium text-white hover:bg-brand-primary-hover"
+              href={isAuthenticated ? '/account' : '/login'}
+              className="inline-flex h-9 max-w-[160px] items-center truncate rounded-md bg-brand-primary px-3.5 text-sm font-medium text-white hover:bg-brand-primary-hover"
             >
-              {isAuthenticated ? (displayName ?? 'Retailer') : dict.loginSignUp}
+              {isAuthenticated ? (displayName ?? dict.account) : dict.loginSignUp}
             </Link>
           </div>
         </div>
@@ -147,10 +179,74 @@ export function SiteHeader() {
                 {dict.cart} ({cartCount})
               </span>
             </Link>
-            <Link href="/account" className="inline-flex items-center gap-1 hover:text-brand-primary">
-              <User className="h-4 w-4" />
-              <span>{dict.account}</span>
-            </Link>
+            {isAuthenticated ? (
+              <div ref={accountMenuRef} className="relative">
+                <button
+                  type="button"
+                  aria-expanded={accountOpen}
+                  aria-haspopup="menu"
+                  onClick={() => setAccountOpen((prev) => !prev)}
+                  className={`inline-flex items-center gap-1 transition-colors hover:text-brand-primary ${
+                    accountOpen ? 'text-brand-primary' : ''
+                  }`}
+                >
+                  <User className="h-4 w-4" />
+                  <span>{dict.account}</span>
+                </button>
+
+                {accountOpen ? (
+                  <div
+                    role="menu"
+                    className="absolute right-0 top-full z-50 mt-2 w-44 overflow-hidden rounded-lg border border-border bg-surface py-1 text-sm shadow-dropdown"
+                  >
+                    <Link
+                      href="/account"
+                      role="menuitem"
+                      onClick={() => setAccountOpen(false)}
+                      className="flex items-center gap-2.5 px-3.5 py-2 text-foreground hover:bg-surface-muted"
+                    >
+                      <User className="h-4 w-4 text-foreground-muted" />
+                      <span>My Account</span>
+                    </Link>
+                    {role === 'ADMIN' ? (
+                      <Link
+                        href="/admin"
+                        role="menuitem"
+                        onClick={() => setAccountOpen(false)}
+                        className="flex items-center gap-2.5 px-3.5 py-2 font-medium text-brand-primary hover:bg-brand-primary-soft"
+                      >
+                        <ShieldCheck className="h-4 w-4" />
+                        <span>Admin Panel</span>
+                      </Link>
+                    ) : null}
+                    <Link
+                      href="/wishlist"
+                      role="menuitem"
+                      onClick={() => setAccountOpen(false)}
+                      className="flex items-center gap-2.5 px-3.5 py-2 text-foreground hover:bg-surface-muted"
+                    >
+                      <Heart className="h-4 w-4 text-foreground-muted" />
+                      <span>{dict.wishlist}</span>
+                    </Link>
+                    <div className="my-1 border-t border-border" />
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={handleSignOut}
+                      className="flex w-full items-center gap-2.5 px-3.5 py-2 text-left text-status-danger hover:bg-status-danger-soft/50"
+                    >
+                      <LogOut className="h-4 w-4" />
+                      <span>Sign Out</span>
+                    </button>
+                  </div>
+                ) : null}
+              </div>
+            ) : (
+              <Link href="/login" className="inline-flex items-center gap-1 hover:text-brand-primary">
+                <User className="h-4 w-4" />
+                <span>{dict.account}</span>
+              </Link>
+            )}
           </div>
         </div>
       </div>

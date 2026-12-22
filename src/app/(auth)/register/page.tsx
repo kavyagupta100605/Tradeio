@@ -8,11 +8,13 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { Badge, Button, Card, CardContent, CardHeader, Input } from '@/components/ui';
 import { registerSchema } from '@/server/validators/auth.validator';
+import { useAuthStore } from '@/store';
 
 type RegisterValues = z.infer<typeof registerSchema>;
 
 export default function RegisterPage() {
   const router = useRouter();
+  const setSessionUser = useAuthStore((state) => state.setSessionUser);
   const [serverError, setServerError] = React.useState<string | null>(null);
 
   const {
@@ -31,13 +33,29 @@ export default function RegisterPage() {
       body: JSON.stringify(values),
     });
 
-    if (res.ok) {
+    const payload = (await res.json().catch(() => null)) as {
+      message?: string;
+      data?: {
+        id: string;
+        email: string;
+        displayName: string;
+        businessName: string;
+      };
+    } | null;
+
+    if (res.ok && payload?.data) {
+      setSessionUser({
+        id: payload.data.id,
+        email: payload.data.email,
+        displayName: payload.data.displayName,
+        businessName: payload.data.businessName,
+        kycStatus: 'not_submitted',
+      });
       router.push('/account/kyc');
       router.refresh();
       return;
     }
 
-    const payload = (await res.json().catch(() => null)) as { message?: string } | null;
     setServerError(payload?.message ?? 'Unable to create account.');
   };
 

@@ -93,6 +93,14 @@ export async function getSessionUserFromCookies(): Promise<SessionUser | null> {
   };
 }
 
+export async function requireAdminSession(): Promise<SessionUser | null> {
+  const user = await getSessionUserFromCookies();
+  if (!user || user.role !== 'ADMIN') {
+    return null;
+  }
+  return user;
+}
+
 export function buildSessionCookieOptions(expiresAt: Date) {
   return {
     httpOnly: true,

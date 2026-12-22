@@ -30,6 +30,15 @@ enum AvailabilityStatus {
   UNAVAILABLE
 }
 
+enum OrderStatus {
+  PLACED
+  CONFIRMED
+  PACKED
+  DISPATCHED
+  DELIVERED
+  CANCELLED
+}
+
 model User {
   id           String      @id @default(cuid())
   email        String      @unique
@@ -40,8 +49,10 @@ model User {
   createdAt    DateTime    @default(now())
   updatedAt    DateTime    @updatedAt
 
-  sessions   Session[]
-  kycProfile KycProfile?
+  sessions      Session[]
+  kycProfile    KycProfile?
+  wishlistItems WishlistItem[]
+  orders        Order[]
 }
 
 model Session {
@@ -71,6 +82,68 @@ model KycProfile {
   updatedAt       DateTime  @updatedAt
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model WishlistItem {
+  id        String   @id @default(cuid())
+  userId    String
+  productId String
+  variantId String?
+  slug      String?
+  title     String?
+  brandName String?
+  imageUrl  String?
+  demoPrice Int?
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, productId])
+  @@index([userId])
+}
+
+model Order {
+  id              String             @id @default(cuid())
+  orderNumber     String             @unique
+  userId          String
+  status          OrderStatus        @default(PLACED)
+  totalAmount     Int
+  shippingAddress String
+  paymentStatus   String             @default("PENDING")
+  createdAt       DateTime           @default(now())
+  updatedAt       DateTime           @updatedAt
+
+  user         User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+  items        OrderItem[]
+  statusEvents OrderStatusEvent[]
+
+  @@index([userId])
+}
+
+model OrderItem {
+  id           String @id @default(cuid())
+  orderId      String
+  sku          String
+  title        String
+  variantLabel String?
+  quantity     Int
+  unitPrice    Int
+
+  order Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  @@index([orderId])
+}
+
+model OrderStatusEvent {
+  id        String      @id @default(cuid())
+  orderId   String
+  status    OrderStatus
+  note      String?
+  createdAt DateTime    @default(now())
+
+  order Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  @@index([orderId])
 }
 
 model Category {
