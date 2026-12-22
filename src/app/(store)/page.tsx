@@ -1,47 +1,37 @@
 import Link from 'next/link';
 import { ShieldCheck, Truck, Warehouse } from 'lucide-react';
-import { Card, CardContent } from '@/components/ui';
-import { MARKETPLACE_CATEGORIES, SITE_CONFIG } from '@/lib/config/site';
+import { Card, CardContent, ErrorState } from '@/components/ui';
+import { MARKETPLACE_CATEGORIES } from '@/lib/config/site';
+import { toAppError } from '@/lib/errors/app-error';
+import { CatalogProductCard, DemoDataBanner } from '@/modules/catalog';
+import { DiscountTickerRibbon, PromoHeroBanner } from '@/modules/home';
 import { InventoryUnconfiguredState } from '@/modules/products/components/inventory-unconfigured-state';
 import { createServerRepositories } from '@/server/repositories';
 import { ProductService } from '@/server/services/product.service';
 
+// Inventory-driven homepage renders dynamically on each request rather than
+// prerendering stale inventory (or failing build when .env.local uses demo mode).
+export const dynamic = 'force-dynamic';
+
 export default async function HomePage() {
-  const repos = createServerRepositories();
-  const productService = new ProductService(repos.products, repos.isConfigured);
-  const listings = await productService.getAvailableListings({ page: 1, pageSize: 8 }, false);
+  let listings: Awaited<ReturnType<ProductService['getAvailableListings']>> | null = null;
+  let loadError: string | null = null;
+
+  try {
+    const repos = createServerRepositories();
+    const productService = new ProductService(repos.products, repos.providerMode);
+    listings = await productService.getAvailableListings({ page: 1, pageSize: 8 }, false);
+  } catch (error) {
+    loadError = toAppError(error).message;
+  }
 
   return (
-    <div className="mx-auto max-w-7xl space-y-10 px-4 py-8">
-      {/* Hero foundation banner */}
-      <section className="rounded-xl bg-brand-charcoal px-6 py-12 text-white md:px-10 md:py-16">
-        <div className="max-w-2xl space-y-4">
-          <p className="text-xs font-semibold uppercase tracking-wider text-brand-primary">
-            {SITE_CONFIG.tagline}
-          </p>
-          <h1 className="text-3xl font-bold tracking-tight sm:text-4xl">
-            Inventory-driven B2B sourcing built for verified electronics retailers
-          </h1>
-          <p className="text-sm leading-relaxed text-gray-300 sm:text-base">
-            Every listing, SKU, variant availability status, and wholesale price on MarketBridge
-            originates strictly from connected backend inventory.
-          </p>
-          <div className="flex flex-wrap gap-3 pt-2">
-            <Link
-              href="/catalog"
-              className="inline-flex h-11 items-center rounded-md bg-brand-primary px-5 text-sm font-semibold text-white hover:bg-brand-primary-hover"
-            >
-              Browse Catalog
-            </Link>
-            <Link
-              href="/sell"
-              className="inline-flex h-11 items-center rounded-md border border-white/25 bg-white/10 px-5 text-sm font-semibold text-white hover:bg-white/20"
-            >
-              Sell to {SITE_CONFIG.name}
-            </Link>
-          </div>
-        </div>
-      </section>
+    <div className="mx-auto max-w-7xl space-y-6 px-4 py-6">
+      {/* Promotional hero banner + continuous scrolling discount ribbon */}
+      <div className="space-y-3">
+        <PromoHeroBanner />
+        <DiscountTickerRibbon products={listings?.data ?? []} />
+      </div>
 
       {/* Categories row */}
       <section className="space-y-4">
@@ -62,14 +52,39 @@ export default async function HomePage() {
       {/* Inventory-driven product section */}
       <section className="space-y-4">
         <div className="flex items-center justify-between">
-          <h2 className="text-lg font-semibold text-foreground">Available Wholesale Inventory</h2>
+          <h2 className="text-lg font-semibold text-foreground">
+            {listings?.dataProvider === 'demo'
+              ? 'Demo Electronics Preview'
+              : 'Available Wholesale Inventory'}
+          </h2>
           <Link href="/catalog" className="text-sm font-medium text-brand-primary hover:underline">
             View all
           </Link>
         </div>
 
-        {listings.data.length === 0 ? (
+        {listings?.dataProvider === 'demo' ? <DemoDataBanner /> : null}
+
+        {loadError ? (
+          <ErrorState
+            title="Unable to load inventory right now"
+            description={loadError}
+            action={
+              <Link
+                href="/catalog"
+                className="inline-flex h-10 items-center justify-center rounded-md bg-brand-primary px-5 text-sm font-medium text-white hover:bg-brand-primary-hover"
+              >
+                Open Catalog &amp; Retry
+              </Link>
+            }
+          />
+        ) : !listings || listings.data.length === 0 ? (
           <InventoryUnconfiguredState />
+        ) : listings.dataProvider === 'demo' ? (
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            {listings.data.map((product) => (
+              <CatalogProductCard key={product.id} product={product} />
+            ))}
+          </div>
         ) : (
           <p className="text-sm text-foreground-muted">
             Showing {listings.data.length} sellable items from backend inventory.

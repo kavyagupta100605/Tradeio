@@ -49,6 +49,38 @@ export interface VariantPrice {
   taxInclusive: boolean;
 }
 
+export interface ProductImage {
+  url: string;
+  alt: string;
+  isPrimary?: boolean;
+}
+
+/**
+ * Detailed mobile phone technical specifications.
+ * Unavailable fields must be null rather than invented.
+ */
+export interface PhoneSpecifications {
+  displaySize: string | null;
+  displayType: string | null;
+  resolution: string | null;
+  refreshRate: string | null;
+  processor: string | null;
+  gpu: string | null;
+  ramOptions: string[];
+  storageOptions: string[];
+  rearCamera: string | null;
+  frontCamera: string | null;
+  batteryCapacity: string | null;
+  chargingSpeed: string | null;
+  operatingSystem: string | null;
+  networkConnectivity: string | null;
+  has5G: boolean | null;
+  simType: string | null;
+  dimensions: string | null;
+  weight: string | null;
+  waterResistance: string | null;
+}
+
 export interface ProductVariant {
   id: string;
   productId: string;
@@ -58,11 +90,15 @@ export interface ProductVariant {
   colorName: string;
   colorHex: string;
   images: string[];
-  /** Authorized pricing from backend only; null/omitted for guest responses */
+  /** Authorized pricing from backend only; null/omitted for guest responses and demo mode */
   price: VariantPrice | null;
+  /** Simulated demo wholesale price (INR) — strictly for development demo preview only */
+  demoWholesalePrice?: number | null;
   moq: number;
   stockQuantity: number;
   availabilityStatus: AvailabilityStatus;
+  /** True only for explicit demo-mode placeholder variant wrappers. */
+  isDemo?: boolean;
 }
 
 export interface ProductSpec {
@@ -84,6 +120,23 @@ export interface Product {
   rating: number;
   reviewCount: number;
   overview?: string;
+  thumbnail?: string;
+  images?: string[];
+  productImages?: ProductImage[];
+  manufacturer?: string;
+  releaseYear?: number;
+  detailedSpecs?: PhoneSpecifications;
+  createdAt?: string;
+  /** Present only when data originates from the temporary DummyJSON demo provider. */
+  isDemo?: boolean;
+  /** Demo-only display price from DummyJSON; NEVER treated as verified B2B wholesale pricing. */
+  demoPrice?: number | null;
+  /** Demo-only currency label for DummyJSON prices. */
+  demoCurrency?: string;
+  /** Demo-only discount percentage from DummyJSON (never invented). */
+  demoDiscountPercent?: number | null;
+  /** Demo-only product SKU string from DummyJSON (if provided). */
+  demoSku?: string | null;
   specs: ProductSpec[];
   variants: ProductVariant[];
   relatedProductIds: string[];

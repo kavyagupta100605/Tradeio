@@ -4,7 +4,9 @@
  * and a future/external backend API. They do not imply any Tradio endpoints.
  */
 
-export type DataSourceStatus = 'configured' | 'unconfigured' | 'error';
+export type DataProviderMode = 'demo' | 'unconfigured' | 'backend';
+
+export type DataSourceStatus = 'configured' | 'unconfigured' | 'demo' | 'error';
 
 export interface PaginationMeta {
   page: number;
@@ -43,9 +45,17 @@ export interface CatalogQueryParams {
   priceMax?: number;
   ram?: string;
   storage?: string;
+  color?: string;
   rating?: number;
   availability?: 'in_stock' | 'low_stock' | 'out_of_stock' | 'all';
-  sort?: 'popular' | 'newest' | 'price_asc' | 'price_desc' | 'rating_desc';
+  sort?:
+    | 'popular'
+    | 'newest'
+    | 'price_asc'
+    | 'price_desc'
+    | 'rating_desc'
+    | 'title_asc'
+    | 'title_desc';
   page?: number;
   pageSize?: number;
 }

@@ -1,8 +1,8 @@
+@import '../styles/tokens.css';
+
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
-
-@import '../styles/tokens.css';
 
 @layer base {
   html {
@@ -32,5 +32,31 @@
 @media (min-width: 768px) {
   .mobile-nav-safe-bottom {
     padding-bottom: 0;
+  }
+}
+
+/* Smooth continuous ticker ribbon (pauses on hover, respects reduced motion) */
+@keyframes mb-marquee {
+  0% {
+    transform: translateX(0%);
+  }
+  100% {
+    transform: translateX(-50%);
+  }
+}
+
+.mb-marquee-track {
+  display: flex;
+  width: max-content;
+  animation: mb-marquee 34s linear infinite;
+}
+
+.mb-marquee-container:hover .mb-marquee-track {
+  animation-play-state: paused;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mb-marquee-track {
+    animation: none;
   }
 }

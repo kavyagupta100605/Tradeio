@@ -1,4 +1,7 @@
 import { z } from 'zod';
+import type { DataProviderMode } from '@/types';
+
+const dataProviderSchema = z.enum(['demo', 'unconfigured', 'backend']);
 
 const publicEnvSchema = z.object({
   NEXT_PUBLIC_APP_URL: z.string().url().optional().or(z.literal('')),
@@ -81,4 +84,36 @@ export function isServerApiConfigured(): boolean {
     (env.apiServerUrl && env.apiServerUrl.trim().length > 0) ||
       (env.apiBaseUrl && env.apiBaseUrl.trim().length > 0)
   );
+}
+
+/**
+ * Resolves the active server-side data provider mode:
+ * - demo: DummyJSON preview repository (STRICTLY FORBIDDEN in production)
+ * - unconfigured: Empty inventory repository (default)
+ * - backend: Real external backend API repository
+ */
+export function resolveDataProviderMode(
+  rawProvider: string | undefined = process.env.MARKETBRIDGE_DATA_PROVIDER,
+  nodeEnv: string | undefined = process.env.NODE_ENV
+): DataProviderMode {
+  const normalized = rawProvider?.trim().toLowerCase();
+
+  if (!normalized) {
+    return isServerApiConfigured() ? 'backend' : 'unconfigured';
+  }
+
+  const parsed = dataProviderSchema.safeParse(normalized);
+  if (!parsed.success) {
+    throw new Error(
+      `Invalid MARKETBRIDGE_DATA_PROVIDER value "${rawProvider}". Expected "demo", "unconfigured", or "backend".`
+    );
+  }
+
+  if (parsed.data === 'demo' && nodeEnv === 'production') {
+    throw new Error(
+      'SECURITY ERROR: MARKETBRIDGE_DATA_PROVIDER=demo is forbidden in production. Configure a real backend or use unconfigured mode.'
+    );
+  }
+
+  return parsed.data;
 }

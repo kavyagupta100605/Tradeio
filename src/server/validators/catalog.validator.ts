@@ -12,9 +12,12 @@ export const catalogQuerySchema = z.object({
   priceMax: z.coerce.number().min(0).optional(),
   ram: z.string().trim().optional(),
   storage: z.string().trim().optional(),
+  color: z.string().trim().optional(),
   rating: z.coerce.number().min(0).max(5).optional(),
   availability: z.enum(['in_stock', 'low_stock', 'out_of_stock', 'all']).optional(),
-  sort: z.enum(['popular', 'newest', 'price_asc', 'price_desc', 'rating_desc']).optional(),
+  sort: z
+    .enum(['popular', 'newest', 'price_asc', 'price_desc', 'rating_desc', 'title_asc', 'title_desc'])
+    .optional(),
   page: z.coerce.number().int().min(1).default(1),
   pageSize: z.coerce.number().int().min(1).max(48).default(12),
 });
