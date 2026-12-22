@@ -103,8 +103,8 @@ export function mapDummyJsonProductToDomain(raw: DummyJsonProductPayload): Produ
   const demoPrice = typeof raw.price === 'number' && Number.isFinite(raw.price) ? raw.price : null;
   const demoDiscountPercent =
     typeof raw.discountPercentage === 'number' &&
-    Number.isFinite(raw.discountPercentage) &&
-    raw.discountPercentage > 0
+      Number.isFinite(raw.discountPercentage) &&
+      raw.discountPercentage > 0
       ? Math.round(raw.discountPercentage)
       : null;
   const demoSku = raw.sku?.trim() || null;
