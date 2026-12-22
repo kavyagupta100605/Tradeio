@@ -2,9 +2,10 @@
 
 import * as React from 'react';
 import Link from 'next/link';
-import { Smartphone, Star } from 'lucide-react';
+import { Heart, Smartphone, Star } from 'lucide-react';
 import { Badge, Card } from '@/components/ui';
 import { formatInr } from '@/lib/utils/format';
+import { useWishlistStore } from '@/store';
 import type { AvailabilityStatus, Product } from '@/types';
 
 function getMinDemoPrice(product: Product): { amount: number | null; currency: string } {
@@ -38,6 +39,10 @@ function getStockBadge(status?: AvailabilityStatus): {
 
 export function CatalogProductCard({ product }: { product: Product }) {
   const [imgFailed, setImgFailed] = React.useState(false);
+  const toggleWishlist = useWishlistStore((state) => state.toggleItem);
+  const isWishlisted = useWishlistStore((state) =>
+    state.items.some((item) => item.productId === product.id)
+  );
   const primaryImage = product.productImages?.[0];
   const imageUrl = primaryImage?.url || product.thumbnail || product.images?.[0];
   const imageAlt = primaryImage?.alt || `${product.brandName} ${product.title}`;
@@ -77,6 +82,26 @@ export function CatalogProductCard({ product }: { product: Product }) {
           <div className="absolute left-3 top-3">
             <Badge variant={stockBadge.variant}>{stockBadge.label}</Badge>
           </div>
+          <button
+            type="button"
+            aria-label={isWishlisted ? `Remove ${product.title} from wishlist` : `Add ${product.title} to wishlist`}
+            onClick={(event) => {
+              event.preventDefault();
+              event.stopPropagation();
+              toggleWishlist(product.id, product.variants[0]?.id ?? null, {
+                slug: product.slug,
+                title: product.title,
+                brandName: product.brandName,
+                imageUrl,
+                demoPrice: minPrice.amount,
+              });
+            }}
+            className="absolute right-3 top-3 flex h-8 w-8 items-center justify-center rounded-full bg-white/90 text-foreground-muted shadow-sm transition-colors hover:text-brand-primary"
+          >
+            <Heart
+              className={`h-4 w-4 ${isWishlisted ? 'fill-brand-primary text-brand-primary' : ''}`}
+            />
+          </button>
         </div>
 
         <div className="flex flex-1 flex-col gap-2 p-4">

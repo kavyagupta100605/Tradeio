@@ -2,18 +2,13 @@
 
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import {
-  Heart,
-  HelpCircle,
-  MapPin,
-  Search,
-  ShoppingCart,
-  User,
-} from 'lucide-react';
+import { Globe, Heart, HelpCircle, MapPin, Search, ShoppingCart, User } from 'lucide-react';
 import * as React from 'react';
 import { BrandLogo } from '@/components/common/brand-logo';
-import { MARKETPLACE_CATEGORIES, SITE_CONFIG } from '@/lib/config/site';
+import { MARKETPLACE_CATEGORIES, SITE_CONFIG, SUPPORTED_LANGUAGES } from '@/lib/config/site';
+import { getCategoryLabel, getUiDictionary } from '@/lib/i18n/translations';
 import { useAuthStore, useCartStore, usePreferencesStore, useWishlistStore } from '@/store';
+import type { LanguageCode } from '@/types';
 
 export function SiteHeader() {
   const router = useRouter();
@@ -25,6 +20,14 @@ export function SiteHeader() {
   );
   const wishlistCount = useWishlistStore((state) => state.items.length);
   const location = usePreferencesStore((state) => state.location);
+  const language = usePreferencesStore((state) => state.language);
+  const setLanguage = usePreferencesStore((state) => state.setLanguage);
+
+  const dict = getUiDictionary(language);
+
+  React.useEffect(() => {
+    document.documentElement.lang = language;
+  }, [language]);
 
   const handleSearch = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -45,9 +48,9 @@ export function SiteHeader() {
           >
             <MapPin className="h-4 w-4 text-brand-primary" />
             <span className="leading-tight">
-              <span className="block text-[10px] text-gray-400">Deliver to</span>
+              <span className="block text-[10px] text-gray-400">{dict.deliverTo}</span>
               <span className="font-medium text-white">
-                {location ? `${location.city}, ${location.state}` : 'Select State/City'}
+                {location ? `${location.city}, ${location.state}` : dict.selectLocation}
               </span>
             </span>
           </Link>
@@ -61,7 +64,7 @@ export function SiteHeader() {
               type="search"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="Search by product name, brand, or SKU"
+              placeholder={dict.searchPlaceholder}
               aria-label="Search marketplace inventory"
               className="h-10 w-full rounded-l-md bg-white px-3 text-sm text-foreground placeholder:text-foreground-subtle focus:outline-none"
             />
@@ -75,11 +78,28 @@ export function SiteHeader() {
           </form>
 
           <div className="ml-auto flex items-center gap-2">
+            {/* Working live language switcher */}
+            <label className="relative inline-flex h-9 items-center gap-1.5 rounded-md border border-white/20 bg-white/10 px-2.5 text-xs text-white hover:bg-white/15">
+              <Globe className="h-3.5 w-3.5 shrink-0 text-brand-primary" aria-hidden="true" />
+              <select
+                aria-label="Select language"
+                value={language}
+                onChange={(e) => setLanguage(e.target.value as LanguageCode)}
+                className="cursor-pointer bg-transparent pr-1 text-xs font-medium text-white focus:outline-none"
+              >
+                {SUPPORTED_LANGUAGES.map((lang) => (
+                  <option key={lang.code} value={lang.code} className="bg-brand-charcoal text-white">
+                    {lang.label} - {lang.code.toUpperCase()}
+                  </option>
+                ))}
+              </select>
+            </label>
+
             <Link
               href="/login"
               className="inline-flex h-9 items-center rounded-md bg-brand-primary px-3.5 text-sm font-medium text-white hover:bg-brand-primary-hover"
             >
-              {isAuthenticated ? (displayName ?? 'Retailer') : 'Login / Sign Up'}
+              {isAuthenticated ? (displayName ?? 'Retailer') : dict.loginSignUp}
             </Link>
           </div>
         </div>
@@ -95,7 +115,7 @@ export function SiteHeader() {
                 href={category.slug === 'all' ? '/catalog' : `/catalog?category=${category.slug}`}
                 className="font-medium text-foreground-muted transition-colors hover:text-brand-primary"
               >
-                {category.name}
+                {getCategoryLabel(category.slug, dict)}
               </Link>
             ))}
             <span className="h-4 w-px bg-border" aria-hidden="true" />
@@ -103,29 +123,33 @@ export function SiteHeader() {
               href="/sell"
               className="rounded-md bg-brand-primary px-3 py-1 text-xs font-semibold text-white hover:bg-brand-primary-hover"
             >
-              Sell to {SITE_CONFIG.name}
+              {dict.sellTo} {SITE_CONFIG.name}
             </Link>
           </nav>
 
           <div className="flex items-center gap-4 text-xs font-medium text-foreground-muted">
             <Link href="/support" className="inline-flex items-center gap-1 hover:text-brand-primary">
               <HelpCircle className="h-4 w-4" />
-              <span>Help</span>
+              <span>{dict.help}</span>
             </Link>
             <Link
               href="/wishlist"
               className="inline-flex items-center gap-1 hover:text-brand-primary"
             >
               <Heart className="h-4 w-4" />
-              <span>Wishlist ({wishlistCount})</span>
+              <span>
+                {dict.wishlist} ({wishlistCount})
+              </span>
             </Link>
             <Link href="/cart" className="inline-flex items-center gap-1 hover:text-brand-primary">
               <ShoppingCart className="h-4 w-4" />
-              <span>Cart ({cartCount})</span>
+              <span>
+                {dict.cart} ({cartCount})
+              </span>
             </Link>
             <Link href="/account" className="inline-flex items-center gap-1 hover:text-brand-primary">
               <User className="h-4 w-4" />
-              <span>Account</span>
+              <span>{dict.account}</span>
             </Link>
           </div>
         </div>

@@ -2,9 +2,10 @@
 
 import * as React from 'react';
 import Link from 'next/link';
-import { ArrowLeft, Smartphone, Star } from 'lucide-react';
-import { Badge, Card, CardContent, CardHeader } from '@/components/ui';
+import { ArrowLeft, Bell, Check, Heart, ShoppingCart, Smartphone, Star } from 'lucide-react';
+import { Badge, Button, Card, CardContent, CardHeader } from '@/components/ui';
 import { formatInr } from '@/lib/utils/format';
+import { useAuthStore, useCartStore, useStockAlertStore, useWishlistStore } from '@/store';
 import type { PhoneSpecifications, Product } from '@/types';
 import { DemoDataBanner } from './demo-data-banner';
 
@@ -47,12 +48,54 @@ export function ProductDetailView({ product }: { product: Product }) {
   const [selectedImageIndex, setSelectedImageIndex] = React.useState(0);
   const [imgFailed, setImgFailed] = React.useState(false);
   const [selectedVariantId, setSelectedVariantId] = React.useState(product.variants[0]?.id ?? '');
+  const [feedback, setFeedback] = React.useState<string | null>(null);
 
   const selectedVariant =
     product.variants.find((v) => v.id === selectedVariantId) ?? product.variants[0];
 
+  const [quantity, setQuantity] = React.useState(selectedVariant?.moq ?? 1);
+
+  React.useEffect(() => {
+    setQuantity(selectedVariant?.moq ?? 1);
+    setFeedback(null);
+  }, [selectedVariant?.id, selectedVariant?.moq]);
+
+  const isAuthenticated = useAuthStore((state) => state.isAuthenticated);
+  const addToCart = useCartStore((state) => state.addItem);
+  const toggleWishlist = useWishlistStore((state) => state.toggleItem);
+  const isWishlisted = useWishlistStore((state) =>
+    state.items.some((item) => item.productId === product.id)
+  );
+  const subscribeAlert = useStockAlertStore((state) => state.subscribe);
+  const unsubscribeAlert = useStockAlertStore((state) => state.unsubscribe);
+  const isAlertSubscribed = useStockAlertStore((state) =>
+    selectedVariant ? state.alerts.some((a) => a.variantId === selectedVariant.id) : false
+  );
+
   const activeImage = images[selectedImageIndex] ?? images[0];
   const specRows = buildSpecRows(product.detailedSpecs);
+  const isOutOfStock = !selectedVariant || selectedVariant.stockQuantity <= 0;
+
+  const handleAddToCart = () => {
+    if (!selectedVariant || isOutOfStock) return;
+    addToCart({
+      productId: product.id,
+      variantId: selectedVariant.id,
+      sku: selectedVariant.sku,
+      quantity,
+      slug: product.slug,
+      title: product.title,
+      brandName: product.brandName,
+      imageUrl: activeImage?.url,
+      ram: selectedVariant.ram,
+      storage: selectedVariant.storage,
+      colorName: selectedVariant.colorName,
+      moq: selectedVariant.moq,
+      maxDemoStock: selectedVariant.stockQuantity,
+      demoWholesalePrice: selectedVariant.demoWholesalePrice ?? null,
+    });
+    setFeedback(`Added ${quantity} unit(s) of ${selectedVariant.sku} to Cart.`);
+  };
 
   return (
     <div className="mx-auto max-w-6xl space-y-8 px-4 py-8">
@@ -119,9 +162,7 @@ export function ProductDetailView({ product }: { product: Product }) {
             <Badge variant="primary" className="capitalize">
               {product.categorySlug}
             </Badge>
-            {product.modelNumber ? (
-              <Badge variant="default">Model: {product.modelNumber}</Badge>
-            ) : null}
+            {product.modelNumber ? <Badge variant="default">Model: {product.modelNumber}</Badge> : null}
             {product.releaseYear ? <Badge variant="default">{product.releaseYear}</Badge> : null}
           </div>
 
@@ -143,7 +184,7 @@ export function ProductDetailView({ product }: { product: Product }) {
             {product.overview || 'Description unavailable.'}
           </p>
 
-          {/* Interactive variant selector — strictly independent per variant */}
+          {/* Interactive variant selector */}
           {product.variants.length > 0 ? (
             <div className="space-y-3">
               <h2 className="text-sm font-semibold text-foreground">
@@ -183,10 +224,10 @@ export function ProductDetailView({ product }: { product: Product }) {
             </div>
           ) : null}
 
-          {/* Selected variant authoritative demo details */}
+          {/* Selected variant authoritative demo details + Cart / Notify Me / Wishlist */}
           {selectedVariant ? (
             <Card>
-              <CardContent className="space-y-3">
+              <CardContent className="space-y-4">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="text-xs font-semibold uppercase tracking-wide text-status-warning">
                     Simulated Demo Wholesale Price
@@ -204,11 +245,26 @@ export function ProductDetailView({ product }: { product: Product }) {
                   </Badge>
                 </div>
 
-                <p className="text-3xl font-bold text-foreground">
-                  {typeof selectedVariant.demoWholesalePrice === 'number'
-                    ? formatInr(selectedVariant.demoWholesalePrice)
-                    : 'Unavailable'}
-                </p>
+                {isAuthenticated ? (
+                  <p className="text-3xl font-bold text-foreground">
+                    {typeof selectedVariant.demoWholesalePrice === 'number'
+                      ? formatInr(selectedVariant.demoWholesalePrice)
+                      : 'Unavailable'}
+                  </p>
+                ) : (
+                  <div className="space-y-1">
+                    <p className="select-none text-2xl font-bold text-foreground/40 blur-[4px]">
+                      ₹XX,XXX
+                    </p>
+                    <p className="text-xs text-foreground-muted">
+                      Price locked in Guest Mode —{' '}
+                      <Link href="/login" className="font-medium text-brand-primary hover:underline">
+                        Demo Sign In
+                      </Link>{' '}
+                      to preview simulated wholesale price.
+                    </p>
+                  </div>
+                )}
 
                 <dl className="grid grid-cols-2 gap-3 border-t border-border pt-3 text-sm sm:grid-cols-3">
                   <div>
@@ -228,14 +284,96 @@ export function ProductDetailView({ product }: { product: Product }) {
                     <dd className="font-semibold text-foreground">{selectedVariant.moq} units</dd>
                   </div>
                 </dl>
+
+                {/* Quantity + Action buttons */}
+                <div className="flex flex-wrap items-center gap-2 border-t border-border pt-3">
+                  {isOutOfStock ? (
+                    <Button
+                      variant={isAlertSubscribed ? 'outline' : 'secondary'}
+                      onClick={() => {
+                        if (isAlertSubscribed) {
+                          unsubscribeAlert(selectedVariant.id);
+                          setFeedback('Removed from simulated stock-alert waitlist.');
+                        } else {
+                          subscribeAlert({
+                            productId: product.id,
+                            variantId: selectedVariant.id,
+                            sku: selectedVariant.sku,
+                          });
+                          setFeedback(`Added ${selectedVariant.sku} to simulated Notify Me waitlist.`);
+                        }
+                      }}
+                    >
+                      <Bell className="h-4 w-4" />
+                      <span>{isAlertSubscribed ? 'Alert Subscribed' : 'Notify Me'}</span>
+                    </Button>
+                  ) : (
+                    <>
+                      <div className="inline-flex h-10 items-center rounded-md border border-border-strong bg-surface">
+                        <button
+                          type="button"
+                          aria-label="Decrease quantity"
+                          onClick={() =>
+                            setQuantity((q) => Math.max(selectedVariant.moq, q - 1))
+                          }
+                          className="h-full px-3 text-sm font-semibold hover:bg-surface-muted"
+                        >
+                          −
+                        </button>
+                        <span className="min-w-10 text-center text-sm font-semibold">
+                          {quantity}
+                        </span>
+                        <button
+                          type="button"
+                          aria-label="Increase quantity"
+                          onClick={() =>
+                            setQuantity((q) => Math.min(selectedVariant.stockQuantity, q + 1))
+                          }
+                          className="h-full px-3 text-sm font-semibold hover:bg-surface-muted"
+                        >
+                          +
+                        </button>
+                      </div>
+
+                      <Button onClick={handleAddToCart}>
+                        <ShoppingCart className="h-4 w-4" />
+                        <span>Add to Cart</span>
+                      </Button>
+                    </>
+                  )}
+
+                  <Button
+                    variant="outline"
+                    onClick={() =>
+                      toggleWishlist(product.id, selectedVariant.id, {
+                        slug: product.slug,
+                        title: product.title,
+                        brandName: product.brandName,
+                        imageUrl: activeImage?.url,
+                        demoPrice: selectedVariant.demoWholesalePrice ?? product.demoPrice ?? null,
+                      })
+                    }
+                  >
+                    <Heart
+                      className={`h-4 w-4 ${isWishlisted ? 'fill-brand-primary text-brand-primary' : ''}`}
+                    />
+                    <span>{isWishlisted ? 'Wishlisted' : 'Wishlist'}</span>
+                  </Button>
+                </div>
+
+                {feedback ? (
+                  <p className="inline-flex items-center gap-1.5 text-xs font-medium text-status-success">
+                    <Check className="h-3.5 w-3.5" />
+                    {feedback}
+                  </p>
+                ) : null}
               </CardContent>
             </Card>
           ) : null}
 
           <div className="rounded-lg border border-border bg-surface-muted px-4 py-3 text-xs text-foreground-muted">
-            Ordering, cart checkout, and payment processing are intentionally disabled for demo
-            inventory. Quantities, MOQs, and wholesale prices shown above are simulated development
-            data only.
+            Checkout and real payment processing remain disabled for demo inventory. Cart, Wishlist,
+            and Notify Me alerts persist locally in your browser for development preview.
           </div>
         </div>
       </div>

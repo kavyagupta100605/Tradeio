@@ -3,25 +3,28 @@
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { Home, ShoppingCart, Tag, User } from 'lucide-react';
+import { getUiDictionary } from '@/lib/i18n/translations';
 import { cn } from '@/lib/utils/cn';
-import { useCartStore } from '@/store';
+import { useCartStore, usePreferencesStore } from '@/store';
 
 /**
  * Fixed mobile bottom navigation with EXACTLY 4 tabs:
  * Home, Sell, Cart, Account (per docs/research/approved-decisions.md).
  */
-const TABS = [
-  { label: 'Home', href: '/', icon: Home },
-  { label: 'Sell', href: '/sell', icon: Tag },
-  { label: 'Cart', href: '/cart', icon: ShoppingCart },
-  { label: 'Account', href: '/account', icon: User },
-] as const;
-
 export function MobileBottomNav() {
   const pathname = usePathname();
   const cartCount = useCartStore((state) =>
     state.items.reduce((sum, item) => sum + item.quantity, 0)
   );
+  const language = usePreferencesStore((state) => state.language);
+  const dict = getUiDictionary(language);
+
+  const tabs = [
+    { label: dict.home, href: '/', icon: Home },
+    { label: dict.sell, href: '/sell', icon: Tag },
+    { label: dict.cart, href: '/cart', icon: ShoppingCart },
+    { label: dict.account, href: '/account', icon: User },
+  ] as const;
 
   return (
     <nav
@@ -29,7 +32,7 @@ export function MobileBottomNav() {
       className="fixed inset-x-0 bottom-0 z-40 border-t border-border bg-surface md:hidden"
     >
       <ul className="grid h-[var(--mobile-nav-height)] grid-cols-4">
-        {TABS.map(({ label, href, icon: Icon }) => {
+        {tabs.map(({ label, href, icon: Icon }) => {
           const isActive = href === '/' ? pathname === '/' : pathname.startsWith(href);
           return (
             <li key={href}>

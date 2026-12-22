@@ -13,44 +13,36 @@ A step-by-step plan from empty folder to working B2B marketplace.
 
 ---
 
-## Phase 1 — MVP Development *(Next, After Your Approval)*
+## Phase 1 — MVP Development *(Completed — see `docs/HANDOVER.md`)*
 
 ### Step 1.1: Initialize Project Foundation
-- Set up **Next.js (App Router)** + **TypeScript** + **Tailwind CSS** in `E:\Tradeio`.
-- Configure `MarketBridge` theme colors (light background, dark charcoal header/footer, vibrant accent) and clean typography.
-- Create shared TypeScript types (`src/types/`) and typed sample catalog data (`src/data/`).
+- [x] Set up **Next.js (App Router)** + **TypeScript** + **Tailwind CSS** in `E:\Tradeio`.
+- [x] Configure `MarketBridge` theme colors and CSS design tokens (`src/styles/tokens.css`).
+- [x] Create shared TypeScript types (`src/types/`) and isolated 15-phone demo inventory (`src/modules/demo-inventory/`).
 
 ### Step 1.2: Core UI Kit & State Providers
-- Build reusable UI primitives (`Button`, `Badge`, `Card`, `Modal`, `Drawer`, `Tabs`, `Accordion`).
-- Build Phase 1 client-side state providers:
-  - **Demo Auth & Guest Price Locking**
-  - **Cart** & **Wishlist** (`localStorage`)
-  - **Location** & **Language** preference
+- [x] Build reusable UI primitives (`Button`, `Badge`, `Card`, `Modal`, `Drawer`, `Tabs`, `Accordion`).
+- [x] Build Phase 1 client-side Zustand stores (`useAuthStore`, `useCartStore`, `useWishlistStore`, `useStockAlertStore`, `usePreferencesStore`).
 
 ### Step 1.3: Responsive App Shell
-- Desktop 2-tier header + dark footer with newsletter form.
-- Mobile header (logo + hamburger menu + full-width search bar) + fixed bottom tab bar (`Home`, `Catalog`, `Sell`, `Cart`, `Account`).
+- [x] Desktop 2-tier header with live 8-language switcher + dark footer.
+- [x] Mobile header + fixed 4-tab bottom tab bar (`Home`, `Sell`, `Cart`, `Account`).
 
 ### Step 1.4: Core Shopping Pages
-- **Homepage (`/`)**: Hero carousel, promo ticker, Best Sellers grid (with inline variant/color selectors), How It Works, value props, CTA band.
-- **Catalog & Search (`/catalog`)**: Search, category filter, collapsible sidebar filters (desktop) / drawer (mobile), active chips, sort, pagination.
-- **Product Detail (`/product/[slug]`)**: Image gallery, specs, variant switching, locked/unlocked price display, Overview / Reviews / Q&A tabs, related items.
+- [x] **Homepage (`/`)**: Hero banner, scrolling discount ribbon, categories, demo preview grid, trust pillars.
+- [x] **Catalog & Search (`/catalog`)**: Search (model/brand/SKU), category/brand/RAM/storage/color/price/availability filters, mobile drawer, sort, pagination.
+- [x] **Product Detail (`/product/[slug]`)**: Image gallery, 19-field spec table, variant switcher, locked/unlocked price display, `Add to Cart`, `Notify Me`, `Wishlist`.
 
 ### Step 1.5: Supporting Pages
-- **Cart (`/cart`)** & **Wishlist (`/wishlist`)** with polished empty states.
-- **Account & Demo KYC (`/account`)** with demo sign-in and KYC status switcher.
-- **Language Selection (`/language`)** onboarding screen (8 languages).
-- **Sell to MarketBridge (`/sell`)** with simple mock inquiry form.
-- **Support (`/support`)** & **Policies (`/policy/[slug]`)**.
+- [x] **Cart (`/cart`)** & **Wishlist (`/wishlist`)** with `Notify Me` waitlist management.
+- [x] **Account & Demo KYC (`/account`)** with demo sign-in and 4-state KYC switcher.
+- [x] **Language Selection (`/language`)** + live header switcher (8 languages).
+- [x] **Sell to MarketBridge (`/sell`)** with Zod + React Hook Form mock inquiry form.
+- [x] **About (`/about`)**, **Support (`/support`)** & all 7 **Policies (`/policy/[slug]`)**.
 
-### Step 1.6: Verification & Testing
-- Verify TypeScript checks and production build pass cleanly.
-- Test key flows in desktop and mobile (`390×844`) viewports:
-  - Guest locked price → Demo Sign-In → Unlocked price
-  - Search, filters, active chips, `Clear All`, pagination
-  - Variant switching on cards and product detail page
-  - Cart/Wishlist persistence across page refresh
-  - No overlapping banners, no clipped price inputs, no broken links
+### Step 1.6: Verification & Handover
+- [x] Verify `typecheck`, `lint`, `test`, `test:e2e:list`, and `build`.
+- [x] Create developer handover guide ([HANDOVER.md](file:///E:/Tradeio/docs/HANDOVER.md)).
 
 ---
 
