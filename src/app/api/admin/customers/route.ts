@@ -20,6 +20,7 @@ export async function GET() {
 
   const prisma = getPrisma();
   const users = await prisma.user.findMany({
+    where: { role: 'RETAILER' },
     select: {
       id: true,
       displayName: true,

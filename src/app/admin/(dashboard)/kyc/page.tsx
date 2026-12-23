@@ -138,21 +138,25 @@ export default function AdminKycPage() {
                       }
                     />
                   </div>
-                  <Button
-                    size="sm"
-                    disabled={busyId === row.id}
-                    onClick={() => handleDecision(row.id, 'APPROVED')}
-                  >
-                    Approve
-                  </Button>
-                  <Button
-                    size="sm"
-                    variant="danger"
-                    disabled={busyId === row.id}
-                    onClick={() => handleDecision(row.id, 'REJECTED')}
-                  >
-                    Reject
-                  </Button>
+                  {row.status !== 'APPROVED' ? (
+                    <Button
+                      size="sm"
+                      disabled={busyId === row.id}
+                      onClick={() => handleDecision(row.id, 'APPROVED')}
+                    >
+                      Approve
+                    </Button>
+                  ) : null}
+                  {row.status !== 'REJECTED' ? (
+                    <Button
+                      size="sm"
+                      variant="danger"
+                      disabled={busyId === row.id}
+                      onClick={() => handleDecision(row.id, 'REJECTED')}
+                    >
+                      {row.status === 'APPROVED' ? 'Revoke' : 'Reject'}
+                    </Button>
+                  ) : null}
                 </div>
               </CardContent>
             </Card>

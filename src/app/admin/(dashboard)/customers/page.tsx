@@ -6,6 +6,7 @@ export const dynamic = 'force-dynamic';
 export default async function AdminCustomersPage() {
   const prisma = getPrisma();
   const users = await prisma.user.findMany({
+    where: { role: 'RETAILER' },
     select: {
       id: true,
       displayName: true,

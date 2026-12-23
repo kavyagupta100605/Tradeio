@@ -20,10 +20,13 @@ export async function GET(request: NextRequest) {
 
   const statusParam = request.nextUrl.searchParams.get('status')?.toUpperCase();
   const validStatuses = ['NOT_SUBMITTED', 'UNDER_REVIEW', 'APPROVED', 'REJECTED'];
-  const where =
-    statusParam && validStatuses.includes(statusParam)
+  // Only retailer accounts require KYC verification — never show ADMIN profiles in this queue.
+  const where = {
+    user: { role: 'RETAILER' as const },
+    ...(statusParam && validStatuses.includes(statusParam)
       ? { status: statusParam as 'NOT_SUBMITTED' | 'UNDER_REVIEW' | 'APPROVED' | 'REJECTED' }
-      : undefined;
+      : {}),
+  };
 
   const prisma = getPrisma();
   const rows = await prisma.kycProfile.findMany({

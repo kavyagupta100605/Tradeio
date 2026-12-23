@@ -1,12 +1,20 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getPrisma, isDatabaseConfigured } from '@/server/infrastructure/prisma';
 import {
+  checkRateLimit,
+  getClientIp,
+  recordRateLimitHit,
+} from '@/server/infrastructure/rate-limit';
+import {
   buildSessionCookieOptions,
   createDbSession,
   getSessionCookieName,
   hashPassword,
 } from '@/server/services/auth.service';
 import { registerSchema } from '@/server/validators/auth.validator';
+
+const REGISTER_MAX_ATTEMPTS = 10;
+const REGISTER_WINDOW_MS = 15 * 60 * 1000; // 15 minutes
 
 export async function POST(request: NextRequest) {
   if (!isDatabaseConfigured()) {
@@ -20,6 +28,22 @@ export async function POST(request: NextRequest) {
   }
 
   try {
+    const ip = getClientIp(request.headers);
+    const rateLimitKey = `register:${ip}`;
+    const limitCheck = checkRateLimit(rateLimitKey, REGISTER_MAX_ATTEMPTS);
+    if (!limitCheck.allowed) {
+      return NextResponse.json(
+        {
+          code: 'TOO_MANY_ATTEMPTS',
+          message: 'Too many registration attempts. Please try again later.',
+        },
+        {
+          status: 429,
+          headers: { 'Retry-After': String(limitCheck.retryAfterSeconds) },
+        }
+      );
+    }
+
     const body: unknown = await request.json();
     const parsed = registerSchema.safeParse(body);
 
@@ -61,6 +85,7 @@ export async function POST(request: NextRequest) {
     });
 
     const { rawToken, expiresAt } = await createDbSession(user.id);
+    recordRateLimitHit(rateLimitKey, REGISTER_WINDOW_MS);
     const response = NextResponse.json(
       { data: { ...user, kycStatus: 'NOT_SUBMITTED' } },
       { status: 201 }

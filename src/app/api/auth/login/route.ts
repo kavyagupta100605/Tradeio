@@ -1,12 +1,21 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getPrisma, isDatabaseConfigured } from '@/server/infrastructure/prisma';
 import {
+  checkRateLimit,
+  getClientIp,
+  recordRateLimitHit,
+  resetRateLimit,
+} from '@/server/infrastructure/rate-limit';
+import {
   buildSessionCookieOptions,
   createDbSession,
   getSessionCookieName,
   verifyPassword,
 } from '@/server/services/auth.service';
 import { loginSchema } from '@/server/validators/auth.validator';
+
+const LOGIN_MAX_ATTEMPTS = 5;
+const LOGIN_WINDOW_MS = 15 * 60 * 1000; // 15 minutes
 
 export async function POST(request: NextRequest) {
   if (!isDatabaseConfigured()) {
@@ -34,6 +43,23 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    const ip = getClientIp(request.headers);
+    const rateLimitKey = `login:${ip}:${parsed.data.email}`;
+    const limitCheck = checkRateLimit(rateLimitKey, LOGIN_MAX_ATTEMPTS);
+    if (!limitCheck.allowed) {
+      const waitMins = Math.max(1, Math.ceil(limitCheck.retryAfterSeconds / 60));
+      return NextResponse.json(
+        {
+          code: 'TOO_MANY_ATTEMPTS',
+          message: `Too many failed login attempts. Please try again in ${waitMins} minute(s).`,
+        },
+        {
+          status: 429,
+          headers: { 'Retry-After': String(limitCheck.retryAfterSeconds) },
+        }
+      );
+    }
+
     const prisma = getPrisma();
     const user = await prisma.user.findUnique({
       where: { email: parsed.data.email },
@@ -41,11 +67,14 @@ export async function POST(request: NextRequest) {
     });
 
     if (!user || !(await verifyPassword(parsed.data.password, user.passwordHash))) {
+      recordRateLimitHit(rateLimitKey, LOGIN_WINDOW_MS);
       return NextResponse.json(
         { code: 'INVALID_CREDENTIALS', message: 'Invalid email or password.' },
         { status: 401 }
       );
     }
+
+    resetRateLimit(rateLimitKey);
 
     const { rawToken, expiresAt } = await createDbSession(user.id);
     const response = NextResponse.json(
