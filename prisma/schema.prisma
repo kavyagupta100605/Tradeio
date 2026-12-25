@@ -32,6 +32,18 @@ enum KycStatus {
   REJECTED
 }
 
+enum KycDocumentStatus {
+  PENDING
+  FLAGGED
+  APPROVED
+  REJECTED
+}
+
+enum KycUploadStatus {
+  INCOMPLETE
+  COMPLETE
+}
+
 enum AvailabilityStatus {
   IN_STOCK
   LOW_STOCK
@@ -61,11 +73,12 @@ model User {
   createdAt          DateTime          @default(now())
   updatedAt          DateTime          @updatedAt
 
-  sessions      Session[]
-  kycProfile    KycProfile?
-  wishlistItems WishlistItem[]
-  cartItems     CartItem[]
-  orders        Order[]
+  sessions            Session[]
+  passwordResetTokens PasswordResetToken[]
+  kycProfile          KycProfile?
+  wishlistItems       WishlistItem[]
+  cartItems           CartItem[]
+  orders              Order[]
 }
 
 model AdminAuditLog {
@@ -96,19 +109,131 @@ model Session {
   @@index([expiresAt])
 }
 
-model KycProfile {
-  id              String    @id @default(cuid())
-  userId          String    @unique
-  businessName    String
-  gstNumber       String    @unique
-  businessAddress String
-  documentNote    String?
-  status          KycStatus @default(UNDER_REVIEW)
-  reviewNotes     String?
-  submittedAt     DateTime  @default(now())
-  updatedAt       DateTime  @updatedAt
+model PasswordResetToken {
+  id        String    @id @default(cuid())
+  /// SHA-256 hash of the random reset token (raw token is only sent by email)
+  tokenHash String    @unique
+  userId    String
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([expiresAt])
+}
+
+model KycFirmType {
+  id          String   @id @default(cuid())
+  code        String   @unique
+  name        String
+  description String?
+  isActive    Boolean  @default(true)
+  sortOrder   Int      @default(0)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  documentRules KycFirmDocumentRule[]
+  kycProfiles   KycProfile[]
+}
+
+model KycDocumentType {
+  id                String   @id @default(cuid())
+  code              String   @unique
+  name              String
+  description       String?
+  requiresNumber    Boolean  @default(true)
+  numberLabel       String?
+  numberRegex       String?
+  numberPlaceholder String?
+  isActive          Boolean  @default(true)
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  firmRules   KycFirmDocumentRule[]
+  submissions KycDocumentSubmission[]
+}
+
+model KycFirmDocumentRule {
+  id             String   @id @default(cuid())
+  firmTypeId     String
+  documentTypeId String
+  isMandatory    Boolean  @default(true)
+  isActive       Boolean  @default(true)
+  sortOrder      Int      @default(0)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  firmType     KycFirmType     @relation(fields: [firmTypeId], references: [id])
+  documentType KycDocumentType @relation(fields: [documentTypeId], references: [id])
+
+  @@unique([firmTypeId, documentTypeId])
+  @@index([firmTypeId])
+}
+
+model KycProfile {
+  id              String          @id @default(cuid())
+  userId          String          @unique
+  firmTypeId      String?
+  businessName    String
+  gstNumber       String          @unique
+  businessAddress String
+  documentNote    String?
+  status          KycStatus       @default(UNDER_REVIEW)
+  uploadStatus    KycUploadStatus @default(INCOMPLETE)
+  reviewNotes     String?
+  submittedAt     DateTime        @default(now())
+  updatedAt       DateTime        @updatedAt
+
+  user      User                    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  firmType  KycFirmType?            @relation(fields: [firmTypeId], references: [id])
+  documents KycDocumentSubmission[]
+}
+
+model KycDocumentSubmission {
+  id              String            @id @default(cuid())
+  kycProfileId    String
+  documentTypeId  String
+  version         Int               @default(1)
+  docNameSnapshot String
+  wasMandatory    Boolean           @default(true)
+  documentNumber  String?
+  storageKey      String
+  originalName    String
+  mimeType        String
+  fileSizeBytes   Int
+  uploadStatus    KycUploadStatus   @default(INCOMPLETE)
+  reviewStatus    KycDocumentStatus @default(PENDING)
+  reviewNote      String?
+  reviewedById    String?
+  reviewedAt      DateTime?
+  uploadedAt      DateTime          @default(now())
+  updatedAt       DateTime          @updatedAt
+
+  kycProfile   KycProfile             @relation(fields: [kycProfileId], references: [id], onDelete: Cascade)
+  documentType KycDocumentType        @relation(fields: [documentTypeId], references: [id])
+  accessLogs   KycDocumentAccessLog[]
+
+  @@unique([kycProfileId, documentTypeId, version])
+  @@index([kycProfileId])
+  @@index([reviewStatus])
+  @@index([uploadStatus])
+}
+
+model KycDocumentAccessLog {
+  id           String   @id @default(cuid())
+  documentId   String
+  viewerUserId String
+  viewerRole   String
+  action       String   @default("VIEW_SIGNED_URL")
+  createdAt    DateTime @default(now())
+
+  document KycDocumentSubmission @relation(fields: [documentId], references: [id], onDelete: Cascade)
+
+  @@index([documentId])
+  @@index([viewerUserId])
+  @@index([createdAt])
 }
 
 model WishlistItem {

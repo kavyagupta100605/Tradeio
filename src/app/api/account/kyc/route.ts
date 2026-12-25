@@ -20,7 +20,29 @@ export async function GET() {
   }
 
   const prisma = getPrisma();
-  const profile = await prisma.kycProfile.findUnique({ where: { userId: user.id } });
+  const profile = await prisma.kycProfile.findUnique({
+    where: { userId: user.id },
+    include: {
+      firmType: { select: { id: true, code: true, name: true } },
+      documents: {
+        orderBy: { version: 'desc' },
+        select: {
+          id: true,
+          documentTypeId: true,
+          version: true,
+          docNameSnapshot: true,
+          wasMandatory: true,
+          documentNumber: true,
+          originalName: true,
+          fileSizeBytes: true,
+          uploadStatus: true,
+          reviewStatus: true,
+          reviewNote: true,
+          uploadedAt: true,
+        },
+      },
+    },
+  });
   return NextResponse.json({ data: profile }, { status: 200 });
 }
 

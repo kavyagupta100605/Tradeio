@@ -108,29 +108,30 @@ export default async function AdminDashboardPage() {
     totalOrders,
     recentOrders,
     activeSessions,
+    activeWorkers,
   ] = await Promise.all([
     canCustomers ? prisma.user.count({ where: { role: 'RETAILER' } }) : Promise.resolve(0),
     canCustomers ? prisma.wishlistItem.count() : Promise.resolve(0),
     canCustomers
       ? prisma.user.findMany({
-          where: { role: 'RETAILER' },
-          take: 5,
-          orderBy: { createdAt: 'desc' },
-          select: { id: true, displayName: true, businessName: true, createdAt: true },
-        })
+        where: { role: 'RETAILER' },
+        take: 5,
+        orderBy: { createdAt: 'desc' },
+        select: { id: true, displayName: true, businessName: true, createdAt: true },
+      })
       : Promise.resolve([]),
     canCustomers
       ? prisma.wishlistItem.findMany({
-          take: 5,
-          orderBy: { createdAt: 'desc' },
-          select: {
-            id: true,
-            title: true,
-            productId: true,
-            createdAt: true,
-            user: { select: { displayName: true } },
-          },
-        })
+        take: 5,
+        orderBy: { createdAt: 'desc' },
+        select: {
+          id: true,
+          title: true,
+          productId: true,
+          createdAt: true,
+          user: { select: { displayName: true } },
+        },
+      })
       : Promise.resolve([]),
     canKyc
       ? prisma.kycProfile.count({ where: { status: 'UNDER_REVIEW', user: { role: 'RETAILER' } } })
@@ -144,37 +145,48 @@ export default async function AdminDashboardPage() {
     canKyc ? prisma.user.count({ where: { role: 'RETAILER' } }) : Promise.resolve(0),
     canKyc
       ? prisma.kycProfile.findMany({
-          where: { user: { role: 'RETAILER' } },
-          take: 5,
-          orderBy: { updatedAt: 'desc' },
-          select: { id: true, businessName: true, status: true, updatedAt: true },
-        })
+        where: { user: { role: 'RETAILER' } },
+        take: 5,
+        orderBy: { updatedAt: 'desc' },
+        select: { id: true, businessName: true, status: true, updatedAt: true },
+      })
       : Promise.resolve([]),
     canKyc
       ? prisma.kycProfile.findMany({
-          take: 4,
-          where: { status: 'UNDER_REVIEW', user: { role: 'RETAILER' } },
-          orderBy: { submittedAt: 'asc' },
-          select: { id: true, businessName: true, gstNumber: true, submittedAt: true },
-        })
+        take: 4,
+        where: { status: 'UNDER_REVIEW', user: { role: 'RETAILER' } },
+        orderBy: { submittedAt: 'asc' },
+        select: { id: true, businessName: true, gstNumber: true, submittedAt: true },
+      })
       : Promise.resolve([]),
     canProducts ? prisma.product.count() : Promise.resolve(0),
     canOrders ? prisma.order.count() : Promise.resolve(0),
     canOrders
       ? prisma.order.findMany({
-          take: 5,
-          orderBy: { createdAt: 'desc' },
-          select: {
-            id: true,
-            orderNumber: true,
-            status: true,
-            createdAt: true,
-            user: { select: { displayName: true } },
-          },
-        })
+        take: 5,
+        orderBy: { createdAt: 'desc' },
+        select: {
+          id: true,
+          orderNumber: true,
+          status: true,
+          createdAt: true,
+          user: { select: { displayName: true } },
+        },
+      })
       : Promise.resolve([]),
     isSuperAdmin
-      ? prisma.session.count({ where: { expiresAt: { gt: new Date() } } })
+      ? prisma.session
+        .groupBy({
+          by: ['userId'],
+          where: {
+            expiresAt: { gt: new Date() },
+            user: { isActive: true },
+          },
+        })
+        .then((rows) => rows.length)
+      : Promise.resolve(0),
+    isSuperAdmin
+      ? prisma.user.count({ where: { role: 'ADMIN', isActive: true } })
       : Promise.resolve(0),
   ]);
 
@@ -183,43 +195,54 @@ export default async function AdminDashboardPage() {
   const stats = [
     ...(canCustomers
       ? [
-          {
-            label: 'Total Retailers',
-            value: totalCustomers,
-            icon: Users,
-            href: '/admin/customers',
-            color: 'text-sky-600 bg-sky-100',
-          },
-        ]
+        {
+          label: 'Total Retailers',
+          value: totalCustomers,
+          icon: Users,
+          href: '/admin/customers',
+          color: 'text-sky-600 bg-sky-100',
+        },
+      ]
       : []),
     ...(canKyc
       ? [
-          {
-            label: 'Pending KYC',
-            value: pendingKyc,
-            icon: Clock,
-            href: '/admin/kyc',
-            color: 'text-amber-600 bg-amber-100',
-          },
-          {
-            label: 'Approved KYC',
-            value: approvedKyc,
-            icon: FileCheck2,
-            href: '/admin/kyc',
-            color: 'text-emerald-600 bg-emerald-100',
-          },
-        ]
+        {
+          label: 'Pending KYC',
+          value: pendingKyc,
+          icon: Clock,
+          href: '/admin/kyc',
+          color: 'text-amber-600 bg-amber-100',
+        },
+        {
+          label: 'Approved KYC',
+          value: approvedKyc,
+          icon: FileCheck2,
+          href: '/admin/kyc',
+          color: 'text-emerald-600 bg-emerald-100',
+        },
+      ]
       : []),
-    ...(canCustomers
+    // ...(canCustomers
+    //   ? [
+    //       {
+    //         label: 'Saved Wishlists',
+    //         value: totalWishlistItems,
+    //         icon: Heart,
+    //         href: '/admin/customers',
+    //         color: 'text-rose-600 bg-rose-100',
+    //       },
+    //     ]
+    //   : []),
+    ...(isSuperAdmin
       ? [
-          {
-            label: 'Saved Wishlists',
-            value: totalWishlistItems,
-            icon: Heart,
-            href: '/admin/customers',
-            color: 'text-rose-600 bg-rose-100',
-          },
-        ]
+        {
+          label: 'Active Workers',
+          value: activeWorkers,
+          icon: ShieldCheck,
+          href: '/admin/team',
+          color: 'text-orange-600 bg-orange-100',
+        },
+      ]
       : []),
   ];
 
@@ -240,7 +263,7 @@ export default async function AdminDashboardPage() {
       ? [{ label: 'Registered Retailers', value: totalCustomers, barClass: 'bg-sky-500' }]
       : []),
     ...(isSuperAdmin
-      ? [{ label: 'Active Sessions', value: activeSessions, barClass: 'bg-brand-primary' }]
+      ? [{ label: 'Active Logged-In Users', value: activeSessions, barClass: 'bg-brand-primary' }]
       : []),
     ...(canCustomers
       ? [{ label: 'Saved Wishlists', value: totalWishlistItems, barClass: 'bg-rose-500' }]
@@ -269,13 +292,13 @@ export default async function AdminDashboardPage() {
       detail: k.businessName,
       timestamp: k.updatedAt,
     })),
-    ...recentWishlists.map((w) => ({
-      id: `wish-${w.id}`,
-      type: 'WISHLIST' as const,
-      title: `${w.user.displayName} saved ${w.title ?? w.productId}`,
-      detail: 'Added to Wishlist',
-      timestamp: w.createdAt,
-    })),
+    // ...recentWishlists.map((w) => ({
+    //   id: `wish-${w.id}`,
+    //   type: 'WISHLIST' as const,
+    //   title: `${w.user.displayName} saved ${w.title ?? w.productId}`,
+    //   detail: 'Added to Wishlist',
+    //   timestamp: w.createdAt,
+    // })),
     ...recentOrders.map((o) => ({
       id: `order-${o.id}`,
       type: 'ORDER' as const,
@@ -309,7 +332,10 @@ export default async function AdminDashboardPage() {
 
       {/* KPI Cards */}
       {stats.length > 0 ? (
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <div
+          className={`grid gap-4 sm:grid-cols-2 ${stats.length >= 5 ? 'lg:grid-cols-5' : 'lg:grid-cols-4'
+            }`}
+        >
           {stats.map(({ label, value, icon: Icon, href, color }) => (
             <Link key={label} href={href}>
               <Card className="transition-shadow hover:shadow-dropdown">

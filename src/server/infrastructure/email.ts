@@ -102,3 +102,59 @@ export async function sendWorkerCredentialsEmail(params: {
     return { sent: false, reason: 'EMAIL_NETWORK_ERROR' };
   }
 }
+
+/**
+ * Sends a one-time password reset link to a retailer user (30-minute expiry).
+ */
+export async function sendPasswordResetEmail(params: {
+  to: string;
+  displayName: string;
+  resetToken: string;
+}): Promise<EmailSendResult> {
+  const apiKey = process.env.RESEND_API_KEY?.trim();
+  if (!apiKey) {
+    return { sent: false, reason: 'EMAIL_NOT_CONFIGURED' };
+  }
+
+  const from = process.env.EMAIL_FROM?.trim() || 'MarketBridge <onboarding@resend.dev>';
+  const testTo = process.env.EMAIL_TEST_RECIPIENT?.trim();
+  const appUrl = (process.env.NEXT_PUBLIC_APP_URL?.trim() || 'http://localhost:3000').replace(/\/$/, '');
+  const resetUrl = `${appUrl}/reset-password?token=${encodeURIComponent(params.resetToken)}`;
+
+  const subject = 'Reset Your MarketBridge Password';
+  const text = [
+    `Hi ${params.displayName},`,
+    '',
+    'We received a request to reset your MarketBridge password.',
+    'This link expires in 30 minutes and can only be used once:',
+    '',
+    resetUrl,
+    '',
+    'If you did not request this, you can safely ignore this email.',
+  ].join('\n');
+
+  try {
+    const res = await fetch('https://api.resend.com/emails', {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${apiKey}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        from,
+        to: [testTo || params.to],
+        subject: testTo ? `[Test for ${params.to}] ${subject}` : subject,
+        text,
+      }),
+    });
+
+    if (!res.ok) {
+      console.error('Resend reset error:', res.status, await res.text());
+      return { sent: false, reason: `EMAIL_PROVIDER_ERROR_${res.status}` };
+    }
+    return { sent: true };
+  } catch (err) {
+    console.error('Reset email network error:', err);
+    return { sent: false, reason: 'EMAIL_NETWORK_ERROR' };
+  }
+}

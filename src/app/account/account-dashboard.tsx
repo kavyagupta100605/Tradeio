@@ -122,9 +122,9 @@ export function AccountDashboard({ user }: { user: SessionUser }) {
   return (
     <div className="space-y-6">
       <div className="space-y-1">
-        <p className="text-xs font-medium text-foreground-subtle">My Account</p>
+        <p className="text-xs font-medium text-foreground-subtle">Dashboard</p>
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <h1 className="text-3xl font-bold tracking-tight text-foreground">My Account</h1>
+          <h1 className="text-3xl font-bold tracking-tight text-foreground">Dashboard</h1>
           <div className="flex items-center gap-2">
             {isAdminRole(user.role) ? (
               <Link
@@ -143,8 +143,8 @@ export function AccountDashboard({ user }: { user: SessionUser }) {
         </div>
       </div>
 
-      {/* Helpful KYC reminder banner when not yet APPROVED */}
-      {user.kycStatus !== 'APPROVED' ? (
+      {/* Helpful KYC reminder banner for retailers only (admins never need KYC) */}
+      {user.role === 'RETAILER' && user.kycStatus !== 'APPROVED' ? (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
           <div className="flex items-center gap-2.5">
             {user.kycStatus === 'UNDER_REVIEW' ? (

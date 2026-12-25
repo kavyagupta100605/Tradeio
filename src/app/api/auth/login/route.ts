@@ -9,6 +9,7 @@ import {
 import {
   buildSessionCookieOptions,
   createDbSession,
+  deleteDbSessionByRawToken,
   getSessionCookieName,
   verifyPassword,
 } from '@/server/services/auth.service';
@@ -82,6 +83,13 @@ export async function POST(request: NextRequest) {
     }
 
     resetRateLimit(rateLimitKey);
+
+    // Clean up any previous session cookie in this browser so switching accounts
+    // doesn't leave stale duplicate sessions behind.
+    const existingRawToken = request.cookies.get(getSessionCookieName())?.value;
+    if (existingRawToken) {
+      await deleteDbSessionByRawToken(existingRawToken).catch(() => {});
+    }
 
     const { rawToken, expiresAt } = await createDbSession(user.id);
     const response = NextResponse.json(

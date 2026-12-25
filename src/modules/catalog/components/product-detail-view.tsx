@@ -2,7 +2,8 @@
 
 import * as React from 'react';
 import Link from 'next/link';
-import { ArrowLeft, Bell, Check, Heart, ShoppingCart, Smartphone, Star } from 'lucide-react';
+import { useRouter } from 'next/navigation';
+import { ArrowLeft, Bell, Check, Heart, Lock, ShoppingCart, Smartphone, Star } from 'lucide-react';
 import { Badge, Button, Card, CardContent, CardHeader } from '@/components/ui';
 import { formatInr } from '@/lib/utils/format';
 import { useAuthStore, useCartStore, useStockAlertStore, useWishlistStore } from '@/store';
@@ -37,6 +38,7 @@ function buildSpecRows(specs?: PhoneSpecifications): Array<{ label: string; valu
 }
 
 export function ProductDetailView({ product }: { product: Product }) {
+  const router = useRouter();
   const images =
     product.productImages && product.productImages.length > 0
       ? product.productImages
@@ -77,6 +79,10 @@ export function ProductDetailView({ product }: { product: Product }) {
   const isOutOfStock = !selectedVariant || selectedVariant.stockQuantity <= 0;
 
   const handleAddToCart = () => {
+    if (!isAuthenticated) {
+      router.push('/login');
+      return;
+    }
     if (!selectedVariant || isOutOfStock) return;
     addToCart({
       productId: product.id,
@@ -335,10 +341,20 @@ export function ProductDetailView({ product }: { product: Product }) {
                         </button>
                       </div>
 
-                      <Button onClick={handleAddToCart}>
-                        <ShoppingCart className="h-4 w-4" />
-                        <span>Add to Cart</span>
-                      </Button>
+                      {isAuthenticated ? (
+                        <Button onClick={handleAddToCart}>
+                          <ShoppingCart className="h-4 w-4" />
+                          <span>Add to Cart</span>
+                        </Button>
+                      ) : (
+                        <Link
+                          href="/login"
+                          className="inline-flex h-10 items-center justify-center gap-2 rounded-md bg-brand-primary px-4 text-sm font-medium text-white transition-colors hover:bg-brand-primary-hover"
+                        >
+                          <Lock className="h-4 w-4" />
+                          <span>Sign in to Add to Cart</span>
+                        </Link>
+                      )}
                     </>
                   )}
 

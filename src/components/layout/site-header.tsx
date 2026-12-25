@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { Globe, Heart, HelpCircle, LogOut, MapPin, Search, ShieldCheck, ShoppingCart, User } from 'lucide-react';
+import { Globe, Heart, HelpCircle, KeyRound, LogOut, MapPin, Search, ShieldCheck, ShoppingCart, User } from 'lucide-react';
 import * as React from 'react';
 import { BrandLogo } from '@/components/common/brand-logo';
 import { MARKETPLACE_CATEGORIES, SITE_CONFIG, SUPPORTED_LANGUAGES } from '@/lib/config/site';
@@ -209,7 +209,7 @@ export function SiteHeader() {
                       className="flex items-center gap-2.5 px-3.5 py-2 text-foreground hover:bg-surface-muted"
                     >
                       <User className="h-4 w-4 text-foreground-muted" />
-                      <span>My Account</span>
+                      <span>Dashboard</span>
                     </Link>
                     {isAdminRole(role) ? (
                       <Link
@@ -231,6 +231,17 @@ export function SiteHeader() {
                       <Heart className="h-4 w-4 text-foreground-muted" />
                       <span>{dict.wishlist}</span>
                     </Link>
+                    {role !== 'ADMIN' ? (
+                      <Link
+                        href="/account/change-password"
+                        role="menuitem"
+                        onClick={() => setAccountOpen(false)}
+                        className="flex items-center gap-2.5 px-3.5 py-2 text-foreground hover:bg-surface-muted"
+                      >
+                        <KeyRound className="h-4 w-4 text-foreground-muted" />
+                        <span>Change Password</span>
+                      </Link>
+                    ) : null}
                     <div className="my-1 border-t border-border" />
                     <button
                       type="button"

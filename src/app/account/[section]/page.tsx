@@ -21,14 +21,14 @@ const SECTION_META = {
     title: 'Order Reports',
     badge: 'Phase 2',
     description: 'Generate and export filtered wholesale order summaries and GST reports.',
-    ctaLabel: 'Back to My Account',
+    ctaLabel: 'Back to Dashboard',
     ctaHref: '/account',
   },
   addresses: {
     title: 'My Address',
     badge: 'Phase 2',
     description: 'Manage your saved warehouse and retail store delivery locations.',
-    ctaLabel: 'Back to My Account',
+    ctaLabel: 'Back to Dashboard',
     ctaHref: '/account',
   },
   notifications: {
@@ -75,7 +75,7 @@ export default async function AccountSectionPage({
             className="inline-flex items-center gap-1.5 text-sm font-medium text-foreground-muted hover:text-brand-primary"
           >
             <ArrowLeft className="h-4 w-4" />
-            Back to My Account
+            Back to Dashboard
           </Link>
 
           <h1 className="text-2xl font-bold text-foreground">My Orders &amp; Tracking</h1>
@@ -158,7 +158,7 @@ export default async function AccountSectionPage({
             className="inline-flex items-center gap-1.5 text-sm font-medium text-foreground-muted hover:text-brand-primary"
           >
             <ArrowLeft className="h-4 w-4" />
-            Back to My Account
+            Back to Dashboard
           </Link>
 
           <Card>
@@ -208,7 +208,7 @@ export default async function AccountSectionPage({
           className="inline-flex items-center gap-1.5 text-sm font-medium text-foreground-muted hover:text-brand-primary"
         >
           <ArrowLeft className="h-4 w-4" />
-          Back to My Account
+          Back to Dashboard
         </Link>
 
         <div className="flex items-center gap-2">

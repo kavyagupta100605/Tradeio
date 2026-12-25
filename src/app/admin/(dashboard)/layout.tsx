@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
-import { FileCheck2, LayoutDashboard, Package, ShieldCheck, ShoppingBag, Store, Users } from 'lucide-react';
+import { FileCheck2, LayoutDashboard, Package, Settings2, ShieldCheck, ShoppingBag, Store, Users } from 'lucide-react';
 import { BrandLogo } from '@/components/common/brand-logo';
 import { hasAdminPermission, requireAdminSession } from '@/server/services/auth.service';
 import type { AdminPermission } from '@/server/services/rbac';
@@ -58,13 +58,22 @@ export default async function AdminDashboardLayout({
             </Link>
           ))}
           {admin.role === 'SUPER_ADMIN' ? (
-            <Link
-              href="/admin/team"
-              className="flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm font-medium text-brand-primary transition-colors hover:bg-white/10 hover:text-white"
-            >
-              <ShieldCheck className="h-4 w-4" />
-              <span>Team</span>
-            </Link>
+            <>
+              <Link
+                href="/admin/kyc/config"
+                className="flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm font-medium text-gray-200 transition-colors hover:bg-white/10 hover:text-white"
+              >
+                <Settings2 className="h-4 w-4" />
+                <span>KYC Config</span>
+              </Link>
+              <Link
+                href="/admin/team"
+                className="flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm font-medium text-brand-primary transition-colors hover:bg-white/10 hover:text-white"
+              >
+                <ShieldCheck className="h-4 w-4" />
+                <span>Team</span>
+              </Link>
+            </>
           ) : null}
         </nav>
 
