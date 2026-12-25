@@ -1,7 +1,7 @@
 # MarketBridge — Phase 1 Developer Handover Guide
 
-**Status:** Phase 1 MVP Complete  
-**Stack:** Next.js `15.5.31` (App Router) · React `19.3.1` · TypeScript (strict) · Tailwind CSS · Zustand · TanStack Query · Axios · React Hook Form · Zod · Vitest · Playwright
+**Status:** Phase 1 Complete · Phase 2 Core + Admin RBAC Implemented  
+**Stack:** Next.js `15.5.31` (App Router) · React `19.3.1` · TypeScript (strict) · Tailwind CSS · Prisma `6.19.3` (Neon PostgreSQL) · Zustand · TanStack Query · Axios · React Hook Form · Zod · Vitest · Playwright
 
 ---
 
@@ -41,8 +41,10 @@ Open `http://localhost:3000` (health check: `http://localhost:3000/api/health`).
 | `/about` | `src/app/(store)/about/page.tsx` | About MarketBridge |
 | `/support` | `src/app/(store)/support/page.tsx` | Support contact info |
 | `/policy/[slug]` | `src/app/(store)/policy/[slug]/page.tsx` | All 7 policy routes (404 for unknown slug) |
-| `/account` | `src/app/account/page.tsx` | Demo session & 4-state KYC status preview |
-| `/login`, `/register`, `/forgot-password` | `src/app/(auth)/**` | Demo Sign-In + Phase 2 auth shells |
+| `/account` | `src/app/account/page.tsx` | Server-protected 10-module My Account hub + KYC banner + Admin shortcut |
+| `/account/kyc` | `src/app/account/kyc/page.tsx` | Real GST/KYC form & saved `Being Reviewed` / `Approved` / `Rejected` status |
+| `/login`, `/register`, `/forgot-password` | `src/app/(auth)/**` | Real split-screen bcrypt/DB-session login & register; forgot-password placeholder |
+| `/admin/**` | `src/app/admin/**` | RBAC-protected Admin Panel (`/admin`, `/admin/login`, `/admin/change-password`, `/admin/kyc`, `/admin/customers`, `/admin/products`, `/admin/orders`, `/admin/team`) |
 | Error / Loading / 404 | `src/app/error.tsx`, `loading.tsx`, `not-found.tsx` | Global boundaries |
 
 ### API Route Handlers (`src/app/api/`)
@@ -75,9 +77,10 @@ Open `http://localhost:3000` (health check: `http://localhost:3000/api/health`).
 ## 3. Security Rules Maintained
 1. `MARKETBRIDGE_DATA_PROVIDER=demo` is strictly rejected when `NODE_ENV === 'production'`.
 2. Real B2B `variant.price` stays `null` in demo mode; wholesale prices are redacted server-side (`redactPricingForGuest`) and blurred visually for guests.
-3. No real backend credentials, passwords, GST numbers, or payments are collected in Phase 1.
+3. Real passwords are hashed with `bcryptjs` (12 rounds) and sessions are stored as SHA-256 hashes in PostgreSQL (`mb_session` HTTP-only cookie). Login & register APIs are rate-limited (`src/server/infrastructure/rate-limit.ts`).
 4. No silent fallback from `backend` to `demo` when an API call fails.
-5. Checkout and payment processing remain disabled until Phase 2 real auth + server-side inventory re-validation exist.
+5. Checkout and payment processing remain disabled until atomic DB order checkout is implemented.
+6. Every `/admin/(dashboard)/**/page.tsx` and `/api/admin/**/route.ts` checks RBAC permissions on the server (`src/server/services/rbac.ts`), including `mustChangePassword` and `isActive`.
 
 ---
 
@@ -93,15 +96,22 @@ npm run build           # Production build verification
 
 ---
 
-## 5. Phase 2 Live Additions (Neon PostgreSQL + Prisma 6)
-- **Live PostgreSQL Tables (`prisma/schema.prisma`):** `User`, `Session`, `KycProfile`, `WishlistItem`, `Category`, `Brand`, `Product`, `ProductVariant`, `Order`, `OrderItem`, `OrderStatusEvent`.
-- **Auth & Role Mapping:** Split-screen `/login` & `/register`, bcrypt + SHA-256 DB session cookies (`mb_session`), `AuthSessionSync` syncing user name, `role` (`ADMIN` / `RETAILER`), and personal `userId`-mapped wishlist from Neon.
+## 5. Phase 2 Live Additions (Neon PostgreSQL + Prisma 6 + Admin RBAC)
+- **Prisma Migrations (`prisma/migrations/`):** Baseline migration + `add_admin_rbac` migration (backfilling existing `ADMIN` accounts with all 5 permissions). Keep `DATABASE_URL` in **both** `.env` (for Prisma CLI) and `.env.local` (for Next.js).
+- **Live PostgreSQL Tables (`prisma/schema.prisma`):** `User`, `Session`, `KycProfile`, `WishlistItem`, `Category`, `Brand`, `Product`, `ProductVariant`, `Order`, `OrderItem`, `OrderStatusEvent`, `AdminAuditLog`.
+- **Auth & Role Mapping:** Split-screen `/login` & `/register`, bcrypt + SHA-256 DB session cookies (`mb_session`), rate limiting, `AuthSessionSync` syncing user name, `role` (`RETAILER` / `ADMIN` / `SUPER_ADMIN`), and personal `userId`-mapped wishlist from Neon.
 - **KYC Workflow:** `/account/kyc` saves `UNDER_REVIEW` (`Being Reviewed`) in Neon; duplicate GSTIN returns clean `409`.
 - **My Account Hub:** `/account` shows all 10 module cards with `/account/[section]` (`profile` and `orders` tracking timeline live from Neon).
-- **Admin Panel (`/admin/*`):** Protected by `requireAdminSession()` (`role === 'ADMIN'`): `/admin/login`, `/admin` (KPI dashboard), `/admin/kyc` (Approve/Reject), `/admin/customers`, `/admin/products` (add/list/delete), and `/admin/orders` (update status + tracking events).
-- **Architecture Diagrams:** `docs/architecture/full-system-flow.md` & `docs/architecture/module-sitemaps.md`.
+- **Admin Panel & RBAC (`/admin/*`):**
+  - `SUPER_ADMIN` has full access + `/admin/team` (create worker with temp password, edit permissions, soft-disable/re-enable with immediate `tx.session.deleteMany` revocation, audit log viewer).
+  - `ADMIN` workers access only assigned modules (`DASHBOARD`, `KYC`, `CUSTOMERS`, `PRODUCTS`, `ORDERS`); `/admin` dashboard KPIs, charts, and logs are scoped to granted permissions; zero-permission workers see a safe "No Modules Assigned Yet" screen.
+  - Forced temporary password change at `/admin/change-password` (`POST /api/admin/change-password`).
+  - `/admin/kyc` and `/admin/customers` strictly show `RETAILER` accounts only.
+- **Architecture Docs:** [System Architecture](./architecture/architecture.md), [Admin RBAC Plan (Implemented)](./architecture/admin-rbac-plan.md), [MVC Overview](./architecture/mvc-overview.md).
+- **Test Status:** `8/8` Vitest files (**`45/45` tests** passing), `typecheck`, `lint`, and `build` (`33/33` pages) all passing.
 
 ## 6. Recommended Next Steps
-1. Optional polish: replace the 4 SVG phone silhouettes (`iphone-16-pro.svg`, `galaxy-s24-ultra.svg`, `galaxy-a55-5g.svg`, `oneplus-12.svg`) with photorealistic studio JPGs.
+1. **External Inventory API + SKU Photo Upload:** Connect `MARKETBRIDGE_DATA_PROVIDER=backend` to the real inventory software API (no photos) and implement `ProductImage` + Object Storage (R2/S3/Blob) upload UI inside `/admin/products` keyed by `sku` (see [architecture.md](./architecture/architecture.md#2-hybrid-catalog-architecture-inventory-api--admin-sku-photos)).
 2. Add atomic DB checkout (`POST /api/account/orders`) for KYC-approved retailers against `ProductVariant` stock/MOQ.
-3. Expand `src/lib/i18n/translations.ts` for full page-level translations (Phase 3).
+3. Move auth rate limiting from in-memory to Redis/Upstash if deploying across multiple serverless instances.
+4. Expand `src/lib/i18n/translations.ts` for full page-level translations (Phase 3).

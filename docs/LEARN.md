@@ -477,3 +477,50 @@ Request: `GET /api/products?brand=Samsung&page=1`
    - **What:** Dedicated search endpoint requiring a non-empty `q`.
    - **Why:** Clear `400` feedback on empty search while reusing `handleListProducts()` (zero duplicated logic!).
    - **How:** Checks `searchParams.get('q')?.trim()`, returns `400` if empty, otherwise delegates straight to `handleListProducts(searchParams)`.
+
+---
+
+## Dependencies & DevDependencies Reference (`package.json`)
+
+Every package installed in MarketBridge, its version range, and exactly why it is used.
+
+### Runtime Dependencies (`dependencies` — shipped with the app)
+
+| Package | Version | Function / Why We Use It |
+| --- | --- | --- |
+| `next` | `15.5.31` | Full-stack React framework providing App Router, Server Components, API Route Handlers, layouts, and production builds. |
+| `react` | `^19.0.0` | Core UI library for building components, hooks, and interactive interfaces. |
+| `react-dom` | `^19.0.0` | Renders React components into the browser DOM and handles SSR hydration. |
+| `@prisma/client` | `^6.19.3` | Auto-generated, type-safe database client used to query Neon PostgreSQL (`User`, `Session`, `KycProfile`, `Product`, `Order`, `AdminAuditLog`, etc.). |
+| `@tanstack/react-query` | `^5.69.0` | Manages server-state fetching, caching, loading/error states, and refetching on the client (e.g., Catalog browser). |
+| `axios` | `^1.8.4` | HTTP client used in our centralized API client (`src/lib/api/client.ts`) for talking to external backend APIs with timeouts and interceptors. |
+| `zustand` | `^5.0.3` | Lightweight client-side global state manager (persisted in `localStorage`) for auth status, language, location, cart, wishlist, and waitlist alerts. |
+| `react-hook-form` | `^7.55.0` | Fast, minimal-rerender form state manager for Login, Register, Admin Login, and Sell Inquiry forms. |
+| `@hookform/resolvers` | `^5.0.1` | Connects Zod validation schemas directly into `react-hook-form` so form errors match backend rules. |
+| `zod` | `^3.24.2` | Schema validation library for API inputs, query params, forms, GSTIN checks, env vars, and RBAC permission payloads. |
+| `bcryptjs` | `^3.0.3` | Pure-JS bcrypt password hashing & verification (`12` salt rounds) so raw passwords are never stored in the database. |
+| `lucide-react` | `^0.483.0` | Clean, lightweight SVG icon library used across headers, cards, sidebar, badges, and buttons. |
+| `clsx` | `^2.1.1` | Conditionally joins CSS class names (used inside `cn()`). |
+| `tailwind-merge` | `^3.0.2` | Smartly merges conflicting Tailwind CSS classes (e.g., `px-2` + `px-4` → `px-4`) inside `cn()`. |
+
+### Development Dependencies (`devDependencies` — build, lint, types & testing only)
+
+| Package | Version | Function / Why We Use It |
+| --- | --- | --- |
+| `typescript` | `^5.8.2` | Static type checking (`strict` mode) via `npm run typecheck` to catch bugs before runtime. |
+| `prisma` | `^6.19.3` | Prisma CLI for `validate`, `generate`, `migrate`, `db push`, and `prisma studio`. |
+| `tailwindcss` | `^3.4.17` | Utility-first CSS framework mapped to our custom design tokens in `src/styles/tokens.css`. |
+| `postcss` | `^8.5.3` | CSS processing pipeline required to compile Tailwind CSS. |
+| `autoprefixer` | `^10.4.21` | Automatically adds browser vendor prefixes to compiled CSS. |
+| `eslint` | `^9.22.0` | JavaScript/TypeScript linter checking code quality and catching common mistakes. |
+| `eslint-config-next` | `15.5.31` | Official ESLint rules tailored for Next.js App Router, React Hooks, and accessibility. |
+| `prettier` | `^3.5.3` | Automatic code formatter keeping indentation, quotes, and line wrapping consistent. |
+| `prettier-plugin-tailwindcss` | `^0.6.11` | Automatically sorts Tailwind CSS utility classes in a consistent order when formatting. |
+| `vitest` | `^3.0.9` | Fast unit/integration test runner powering `npm test` (currently 8 test files, 45 tests). |
+| `@vitejs/plugin-react` | `^4.3.4` | Enables JSX/React support inside Vitest unit tests. |
+| `jsdom` | `^26.0.0` | Simulates a browser DOM environment in Node.js for Vitest tests. |
+| `@playwright/test` | `^1.51.1` | End-to-end browser testing framework for desktop and mobile smoke tests (`npm run test:e2e`). |
+| `@types/node` | `^22.13.10` | TypeScript type definitions for Node.js built-ins (`crypto`, `process`, etc.). |
+| `@types/react` | `^19.0.10` | TypeScript type definitions for React. |
+| `@types/react-dom` | `^19.0.4` | TypeScript type definitions for React DOM. |
+| `@types/bcryptjs` | `^2.4.6` | TypeScript type definitions for `bcryptjs`. |

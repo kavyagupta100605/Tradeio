@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { getPrisma, isDatabaseConfigured } from '@/server/infrastructure/prisma';
-import { requireAdminSession } from '@/server/services/auth.service';
+import { requireAdminPermission } from '@/server/services/auth.service';
 
 const createProductSchema = z.object({
   title: z.string().trim().min(2).max(120),
@@ -36,9 +36,9 @@ export async function GET() {
   if (!isDatabaseConfigured()) {
     return NextResponse.json({ code: 'DATABASE_NOT_CONFIGURED', message: 'DATABASE_URL not configured.' }, { status: 503 });
   }
-  const admin = await requireAdminSession();
-  if (!admin) {
-    return NextResponse.json({ code: 'FORBIDDEN', message: 'Admin access required.' }, { status: 403 });
+  const guard = await requireAdminPermission('PRODUCTS');
+  if (!guard.ok) {
+    return NextResponse.json({ code: guard.error, message: guard.message }, { status: guard.status });
   }
 
   const prisma = getPrisma();
@@ -58,9 +58,9 @@ export async function POST(request: NextRequest) {
   if (!isDatabaseConfigured()) {
     return NextResponse.json({ code: 'DATABASE_NOT_CONFIGURED', message: 'DATABASE_URL not configured.' }, { status: 503 });
   }
-  const admin = await requireAdminSession();
-  if (!admin) {
-    return NextResponse.json({ code: 'FORBIDDEN', message: 'Admin access required.' }, { status: 403 });
+  const guard = await requireAdminPermission('PRODUCTS');
+  if (!guard.ok) {
+    return NextResponse.json({ code: guard.error, message: guard.message }, { status: guard.status });
   }
 
   const body: unknown = await request.json().catch(() => null);

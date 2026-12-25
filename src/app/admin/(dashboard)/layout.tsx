@@ -1,19 +1,25 @@
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
-import { FileCheck2, LayoutDashboard, Package, ShoppingBag, Store, Users } from 'lucide-react';
+import { FileCheck2, LayoutDashboard, Package, ShieldCheck, ShoppingBag, Store, Users } from 'lucide-react';
 import { BrandLogo } from '@/components/common/brand-logo';
-import { requireAdminSession } from '@/server/services/auth.service';
+import { hasAdminPermission, requireAdminSession } from '@/server/services/auth.service';
+import type { AdminPermission } from '@/server/services/rbac';
 import { AdminSignOutButton } from './sign-out-button';
 
 export const dynamic = 'force-dynamic';
 
-const NAV_ITEMS = [
-  { label: 'Dashboard', href: '/admin', icon: LayoutDashboard, badge: null },
-  { label: 'KYC Review', href: '/admin/kyc', icon: FileCheck2, badge: null },
-  { label: 'Customers', href: '/admin/customers', icon: Users, badge: null },
-  { label: 'Products', href: '/admin/products', icon: Package, badge: null },
-  { label: 'Orders', href: '/admin/orders', icon: ShoppingBag, badge: null },
-] as const;
+const NAV_ITEMS: Array<{
+  label: string;
+  href: string;
+  icon: typeof LayoutDashboard;
+  permission: AdminPermission;
+}> = [
+  { label: 'Dashboard', href: '/admin', icon: LayoutDashboard, permission: 'DASHBOARD' },
+  { label: 'KYC Review', href: '/admin/kyc', icon: FileCheck2, permission: 'KYC' },
+  { label: 'Customers', href: '/admin/customers', icon: Users, permission: 'CUSTOMERS' },
+  { label: 'Products', href: '/admin/products', icon: Package, permission: 'PRODUCTS' },
+  { label: 'Orders', href: '/admin/orders', icon: ShoppingBag, permission: 'ORDERS' },
+];
 
 export default async function AdminDashboardLayout({
   children,
@@ -24,6 +30,11 @@ export default async function AdminDashboardLayout({
   if (!admin) {
     redirect('/admin/login');
   }
+  if (admin.mustChangePassword) {
+    redirect('/admin/change-password');
+  }
+
+  const visibleNavItems = NAV_ITEMS.filter((item) => hasAdminPermission(admin, item.permission));
 
   return (
     <div className="flex min-h-screen flex-col bg-surface-muted md:flex-row">
@@ -31,33 +42,30 @@ export default async function AdminDashboardLayout({
         <div className="border-b border-white/10 px-5 py-4">
           <BrandLogo inverted />
           <p className="mt-1 text-[11px] font-medium uppercase tracking-wider text-brand-primary">
-            Admin Panel
+            {admin.role === 'SUPER_ADMIN' ? 'Super Admin' : 'Admin Panel'}
           </p>
         </div>
 
         <nav className="flex-1 space-y-1 p-3" aria-label="Admin navigation">
-          {NAV_ITEMS.map(({ label, href, icon: Icon, badge }) => (
+          {visibleNavItems.map(({ label, href, icon: Icon }) => (
             <Link
               key={href}
-              href={badge ? '#' : href}
-              aria-disabled={badge ? true : undefined}
-              className={`flex items-center justify-between rounded-lg px-3 py-2 text-sm font-medium transition-colors ${
-                badge
-                  ? 'cursor-not-allowed text-gray-500'
-                  : 'text-gray-200 hover:bg-white/10 hover:text-white'
-              }`}
+              href={href}
+              className="flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm font-medium text-gray-200 transition-colors hover:bg-white/10 hover:text-white"
             >
-              <span className="flex items-center gap-2.5">
-                <Icon className="h-4 w-4" />
-                <span>{label}</span>
-              </span>
-              {badge ? (
-                <span className="rounded bg-white/10 px-1.5 py-0.5 text-[10px] text-gray-400">
-                  {badge}
-                </span>
-              ) : null}
+              <Icon className="h-4 w-4" />
+              <span>{label}</span>
             </Link>
           ))}
+          {admin.role === 'SUPER_ADMIN' ? (
+            <Link
+              href="/admin/team"
+              className="flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm font-medium text-brand-primary transition-colors hover:bg-white/10 hover:text-white"
+            >
+              <ShieldCheck className="h-4 w-4" />
+              <span>Team</span>
+            </Link>
+          ) : null}
         </nav>
 
         <div className="space-y-2 border-t border-white/10 p-3">

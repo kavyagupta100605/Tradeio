@@ -127,7 +127,22 @@ A specific purchasable version of a product:
 
 ---
 
-## 3. Phase 2+ Future Entities (Not Built in Phase 1)
-- `Order` & `OrderItem` & `OrderStatusEvent`
+## 3. Live Phase 2 PostgreSQL Models (`prisma/schema.prisma`)
+
+The following tables are live in Neon PostgreSQL via Prisma migrations (`prisma/migrations/`):
+- `User` (`role`: `RETAILER | ADMIN | SUPER_ADMIN`, `permissions: AdminPermission[]`, `mustChangePassword`, `isActive`)
+- `Session` (`tokenHash` SHA-256 unique, `expiresAt`, cascade delete on user)
+- `KycProfile` (`userId` unique, `gstNumber` unique, `status`: `NOT_SUBMITTED | UNDER_REVIEW | APPROVED | REJECTED`, `reviewNotes`)
+- `WishlistItem` (`@@unique([userId, productId])`, per-user saved products)
+- `Category`, `Brand`, `Product`, `ProductVariant` (unique `sku`, `stockQuantity`, `moq`, `wholesalePrice`, `availabilityStatus`)
+- `Order`, `OrderItem`, `OrderStatusEvent`
+- `AdminAuditLog` (`actorId`, `targetUserId`, `action`, `beforeJson`, `afterJson`, `createdAt`)
+
+## 4. Planned Hybrid Catalog Photo Model (For External Inventory API)
+Because the production inventory API sends full product details **without photos**, admins with the `PRODUCTS` permission will upload photos keyed by `sku`:
+- **`ProductImage` (planned):** `id`, `sku` (indexed), `url` (object storage/CDN URL), `storageKey`, `alt`, `sortOrder`, `isPrimary`, `uploadedById`, `createdAt`.
+- See [System Architecture](./architecture/architecture.md#2-hybrid-catalog-architecture-inventory-api--admin-sku-photos) for the full design rationale.
+
+## 5. Future Entities (Phase 3)
 - `Address` (saved delivery/billing addresses)
 - `AuctionLot` & `Bid` (Phase 3)

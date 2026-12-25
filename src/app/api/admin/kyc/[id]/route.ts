@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { getPrisma, isDatabaseConfigured } from '@/server/infrastructure/prisma';
-import { requireAdminSession } from '@/server/services/auth.service';
+import { requireAdminPermission } from '@/server/services/auth.service';
 
 const decisionSchema = z.object({
   status: z.enum(['APPROVED', 'REJECTED']),
@@ -19,11 +19,11 @@ export async function PATCH(
     );
   }
 
-  const admin = await requireAdminSession();
-  if (!admin) {
+  const guard = await requireAdminPermission('KYC');
+  if (!guard.ok) {
     return NextResponse.json(
-      { code: 'FORBIDDEN', message: 'Admin access required.' },
-      { status: 403 }
+      { code: guard.error, message: guard.message },
+      { status: guard.status }
     );
   }
 

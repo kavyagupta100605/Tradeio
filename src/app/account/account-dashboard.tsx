@@ -18,7 +18,8 @@ import {
 } from 'lucide-react';
 import { Button } from '@/components/ui';
 import type { SessionUser } from '@/server/services/auth.service';
-import { useAuthStore, useWishlistStore } from '@/store';
+import { isAdminRole } from '@/server/services/rbac';
+import { useAuthStore, useCartStore, useWishlistStore } from '@/store';
 
 const ACCOUNT_MODULES = [
   {
@@ -107,11 +108,13 @@ export function AccountDashboard({ user }: { user: SessionUser }) {
   const router = useRouter();
   const clearSessionUser = useAuthStore((state) => state.clearSessionUser);
   const setWishlistItems = useWishlistStore((state) => state.setItems);
+  const setCartItems = useCartStore((state) => state.setItems);
 
   const handleLogout = async () => {
     await fetch('/api/auth/logout', { method: 'POST', credentials: 'include' });
     clearSessionUser();
     setWishlistItems([]);
+    setCartItems([]);
     router.push('/login');
     router.refresh();
   };
@@ -123,7 +126,7 @@ export function AccountDashboard({ user }: { user: SessionUser }) {
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h1 className="text-3xl font-bold tracking-tight text-foreground">My Account</h1>
           <div className="flex items-center gap-2">
-            {user.role === 'ADMIN' ? (
+            {isAdminRole(user.role) ? (
               <Link
                 href="/admin"
                 className="inline-flex h-9 items-center gap-1.5 rounded-md bg-brand-primary px-3.5 text-sm font-medium text-white hover:bg-brand-primary-hover"

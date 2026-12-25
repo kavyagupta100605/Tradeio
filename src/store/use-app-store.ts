@@ -9,7 +9,7 @@ export interface ActiveSessionPayload {
   email: string;
   displayName: string;
   businessName: string;
-  role?: 'RETAILER' | 'ADMIN';
+  role?: 'RETAILER' | 'ADMIN' | 'SUPER_ADMIN';
   kycStatus: KycStatus;
 }
 
@@ -20,7 +20,7 @@ interface AuthState {
   email: string | null;
   displayName: string | null;
   businessName: string | null;
-  role: 'RETAILER' | 'ADMIN' | null;
+  role: 'RETAILER' | 'ADMIN' | 'SUPER_ADMIN' | null;
   kycStatus: KycStatus;
   setSessionUser: (user: ActiveSessionPayload) => void;
   clearSessionUser: () => void;

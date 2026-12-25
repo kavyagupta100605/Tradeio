@@ -46,12 +46,16 @@ A step-by-step plan from empty folder to working B2B marketplace.
 
 ---
 
-## Phase 2 — Real Backend, Auth & KYC
-- Connect a real database and authentication provider.
-- Enforce **server-side price hiding** for unauthenticated/unverified users.
-- Build real GST/KYC submission form with document uploads and approval statuses.
-- Implement full checkout, MOQ rules, payment gateway integration, order history, and tracking timeline.
-- Add stock alerts and notification preferences.
+## Phase 2 — Real Backend, Auth, KYC & Admin RBAC *(Core Implemented)*
+- [x] Connect Neon PostgreSQL + Prisma 6 (`prisma/migrations/` baseline + RBAC migrations).
+- [x] Real authentication (`bcryptjs` + SHA-256 DB sessions) and rate limiting on login/register.
+- [x] GST/KYC submission form with `UNDER_REVIEW` / `APPROVED` / `REJECTED` statuses and duplicate GSTIN handling.
+- [x] Admin Panel (`/admin`, `/admin/kyc`, `/admin/customers`, `/admin/products`, `/admin/orders`) with live charts & logs.
+- [x] Admin RBAC (`SUPER_ADMIN`, `ADMIN` workers, per-module permissions, `/admin/team`, forced `/admin/change-password`, soft-disable with session revocation, `AdminAuditLog`).
+- [ ] Connect real **External Inventory Software API** (`MARKETBRIDGE_DATA_PROVIDER=backend`).
+- [ ] Add **SKU-based product photo upload** (`ProductImage` table + Object Storage/CDN, managed by `PRODUCTS` admin role — see [architecture.md](./architecture/architecture.md)).
+- [ ] Enforce **atomic server-side checkout** & payment gateway integration.
+- [ ] Add stock alerts and notification preferences backed by DB/email.
 
 ---
 

@@ -14,6 +14,15 @@ datasource db {
 enum UserRole {
   RETAILER
   ADMIN
+  SUPER_ADMIN
+}
+
+enum AdminPermission {
+  DASHBOARD
+  KYC
+  CUSTOMERS
+  PRODUCTS
+  ORDERS
 }
 
 enum KycStatus {
@@ -40,19 +49,37 @@ enum OrderStatus {
 }
 
 model User {
-  id           String      @id @default(cuid())
-  email        String      @unique
-  passwordHash String
-  displayName  String
-  businessName String
-  role         UserRole    @default(RETAILER)
-  createdAt    DateTime    @default(now())
-  updatedAt    DateTime    @updatedAt
+  id                 String            @id @default(cuid())
+  email              String            @unique
+  passwordHash       String
+  displayName        String
+  businessName       String
+  role               UserRole          @default(RETAILER)
+  permissions        AdminPermission[] @default([])
+  mustChangePassword Boolean           @default(false)
+  isActive           Boolean           @default(true)
+  createdAt          DateTime          @default(now())
+  updatedAt          DateTime          @updatedAt
 
   sessions      Session[]
   kycProfile    KycProfile?
   wishlistItems WishlistItem[]
+  cartItems     CartItem[]
   orders        Order[]
+}
+
+model AdminAuditLog {
+  id           String   @id @default(cuid())
+  actorId      String
+  targetUserId String?
+  action       String
+  beforeJson   String?
+  afterJson    String?
+  createdAt    DateTime @default(now())
+
+  @@index([actorId])
+  @@index([targetUserId])
+  @@index([createdAt])
 }
 
 model Session {
@@ -99,6 +126,32 @@ model WishlistItem {
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@unique([userId, productId])
+  @@index([userId])
+}
+
+model CartItem {
+  id                 String   @id @default(cuid())
+  userId             String
+  productId          String
+  variantId          String
+  sku                String
+  quantity           Int
+  slug               String?
+  title              String?
+  brandName          String?
+  imageUrl           String?
+  ram                String?
+  storage            String?
+  colorName          String?
+  moq                Int?
+  maxDemoStock       Int?
+  demoWholesalePrice Int?
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, variantId])
   @@index([userId])
 }
 

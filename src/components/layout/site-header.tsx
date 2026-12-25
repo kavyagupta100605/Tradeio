@@ -7,6 +7,7 @@ import * as React from 'react';
 import { BrandLogo } from '@/components/common/brand-logo';
 import { MARKETPLACE_CATEGORIES, SITE_CONFIG, SUPPORTED_LANGUAGES } from '@/lib/config/site';
 import { getCategoryLabel, getUiDictionary } from '@/lib/i18n/translations';
+import { isAdminRole } from '@/server/services/rbac';
 import { useAuthStore, useCartStore, usePreferencesStore, useWishlistStore } from '@/store';
 import type { LanguageCode } from '@/types';
 
@@ -20,6 +21,7 @@ export function SiteHeader() {
   const role = useAuthStore((state) => state.role);
   const clearSessionUser = useAuthStore((state) => state.clearSessionUser);
   const setWishlistItems = useWishlistStore((state) => state.setItems);
+  const setCartItems = useCartStore((state) => state.setItems);
   const cartCount = useCartStore((state) =>
     state.items.reduce((sum, item) => sum + item.quantity, 0)
   );
@@ -57,6 +59,7 @@ export function SiteHeader() {
     await fetch('/api/auth/logout', { method: 'POST', credentials: 'include' });
     clearSessionUser();
     setWishlistItems([]);
+    setCartItems([]);
     router.push('/login');
     router.refresh();
   };
@@ -208,7 +211,7 @@ export function SiteHeader() {
                       <User className="h-4 w-4 text-foreground-muted" />
                       <span>My Account</span>
                     </Link>
-                    {role === 'ADMIN' ? (
+                    {isAdminRole(role) ? (
                       <Link
                         href="/admin"
                         role="menuitem"

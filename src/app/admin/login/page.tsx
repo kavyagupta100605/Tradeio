@@ -9,6 +9,7 @@ import { ShieldAlert } from 'lucide-react';
 import { z } from 'zod';
 import { BrandLogo } from '@/components/common/brand-logo';
 import { Button, Card, CardContent, CardHeader, Input } from '@/components/ui';
+import { isAdminRole } from '@/server/services/rbac';
 import { loginSchema } from '@/server/validators/auth.validator';
 
 type LoginValues = z.infer<typeof loginSchema>;
@@ -33,7 +34,7 @@ export default function AdminLoginPage() {
 
     const payload = (await res.json().catch(() => null)) as {
       message?: string;
-      data?: { role?: string };
+      data?: { role?: string; mustChangePassword?: boolean };
     } | null;
 
     if (!res.ok) {
@@ -41,13 +42,13 @@ export default function AdminLoginPage() {
       return;
     }
 
-    if (payload?.data?.role !== 'ADMIN') {
+    if (!isAdminRole(payload?.data?.role)) {
       await fetch('/api/auth/logout', { method: 'POST' });
-      setError('Admin access required. This account does not have the ADMIN role.');
+      setError('Admin access required. This account does not have an admin role.');
       return;
     }
 
-    router.push('/admin');
+    router.push(payload?.data?.mustChangePassword ? '/admin/change-password' : '/admin');
     router.refresh();
   };
 
@@ -64,7 +65,8 @@ export default function AdminLoginPage() {
           </div>
           <h1 className="text-xl font-bold text-foreground">Admin Panel Login</h1>
           <p className="text-xs text-foreground-muted">
-            Sign in with an account holding the <code className="font-mono">ADMIN</code> role.
+            Sign in with an <code className="font-mono">ADMIN</code> or{' '}
+            <code className="font-mono">SUPER_ADMIN</code> account.
           </p>
         </CardHeader>
         <CardContent className="space-y-4">

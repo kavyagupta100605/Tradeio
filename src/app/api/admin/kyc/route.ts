@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getPrisma, isDatabaseConfigured } from '@/server/infrastructure/prisma';
-import { requireAdminSession } from '@/server/services/auth.service';
+import { requireAdminPermission } from '@/server/services/auth.service';
 
 export async function GET(request: NextRequest) {
   if (!isDatabaseConfigured()) {
@@ -10,11 +10,11 @@ export async function GET(request: NextRequest) {
     );
   }
 
-  const admin = await requireAdminSession();
-  if (!admin) {
+  const guard = await requireAdminPermission('KYC');
+  if (!guard.ok) {
     return NextResponse.json(
-      { code: 'FORBIDDEN', message: 'Admin access required.' },
-      { status: 403 }
+      { code: guard.error, message: guard.message },
+      { status: guard.status }
     );
   }
 

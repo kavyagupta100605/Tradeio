@@ -10,6 +10,7 @@ import { z } from 'zod';
 import { Button, Checkbox } from '@/components/ui';
 import { SITE_CONFIG } from '@/lib/config/site';
 import { loginSchema } from '@/server/validators/auth.validator';
+import { isAdminRole } from '@/server/services/rbac';
 import { useAuthStore } from '@/store';
 import type { KycStatus } from '@/types';
 
@@ -46,7 +47,8 @@ export default function LoginPage() {
         email: string;
         displayName: string;
         businessName: string;
-        role?: 'RETAILER' | 'ADMIN';
+        role?: 'RETAILER' | 'ADMIN' | 'SUPER_ADMIN';
+        mustChangePassword?: boolean;
         kycStatus?: string;
       };
     } | null;
@@ -71,8 +73,8 @@ export default function LoginPage() {
         kycStatus: mappedStatus,
       });
 
-      if (payload.data.role === 'ADMIN') {
-        router.push('/admin');
+      if (isAdminRole(payload.data.role)) {
+        router.push(payload.data.mustChangePassword ? '/admin/change-password' : '/admin');
       } else if (rawStatus !== 'APPROVED') {
         router.push('/account/kyc');
       } else {

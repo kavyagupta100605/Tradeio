@@ -1,14 +1,14 @@
 import { NextResponse } from 'next/server';
 import { getPrisma, isDatabaseConfigured } from '@/server/infrastructure/prisma';
-import { requireAdminSession } from '@/server/services/auth.service';
+import { requireAdminPermission } from '@/server/services/auth.service';
 
 export async function GET() {
   if (!isDatabaseConfigured()) {
     return NextResponse.json({ code: 'DATABASE_NOT_CONFIGURED', message: 'DATABASE_URL not configured.' }, { status: 503 });
   }
-  const admin = await requireAdminSession();
-  if (!admin) {
-    return NextResponse.json({ code: 'FORBIDDEN', message: 'Admin access required.' }, { status: 403 });
+  const guard = await requireAdminPermission('ORDERS');
+  if (!guard.ok) {
+    return NextResponse.json({ code: guard.error, message: guard.message }, { status: guard.status });
   }
 
   const prisma = getPrisma();

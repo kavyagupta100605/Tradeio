@@ -1,9 +1,19 @@
+import { redirect } from 'next/navigation';
+import { AdminAccessDenied } from '@/components/common/admin-access-denied';
 import { Badge, Card, CardContent } from '@/components/ui';
 import { getPrisma } from '@/server/infrastructure/prisma';
+import { isAdminRole, requireAdminPermission } from '@/server/services/auth.service';
 
 export const dynamic = 'force-dynamic';
 
 export default async function AdminCustomersPage() {
+  const guard = await requireAdminPermission('CUSTOMERS');
+  if (!guard.ok) {
+    if (guard.error === 'PASSWORD_CHANGE_REQUIRED') redirect('/admin/change-password');
+    if (guard.status === 401) redirect('/admin/login');
+    return <AdminAccessDenied moduleName="Customers" />;
+  }
+
   const prisma = getPrisma();
   const users = await prisma.user.findMany({
     where: { role: 'RETAILER' },
@@ -52,7 +62,7 @@ export default async function AdminCustomersPage() {
                       <td className="px-4 py-3 text-foreground-muted">{user.businessName}</td>
                       <td className="px-4 py-3 text-foreground-muted">{user.email}</td>
                       <td className="px-4 py-3">
-                        <Badge variant={user.role === 'ADMIN' ? 'primary' : 'default'}>
+                        <Badge variant={isAdminRole(user.role) ? 'primary' : 'default'}>
                           {user.role}
                         </Badge>
                       </td>

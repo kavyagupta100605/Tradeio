@@ -2,6 +2,18 @@ import crypto from 'crypto';
 import bcrypt from 'bcryptjs';
 import { cookies } from 'next/headers';
 import { getPrisma, isDatabaseConfigured } from '@/server/infrastructure/prisma';
+import {
+  type AdminGuardFailure,
+  type AdminPermission,
+  type AppUserRole,
+  evaluateAdminPermission,
+  evaluatePasswordChangeSession,
+  evaluateSuperAdmin,
+  isAdminRole,
+} from '@/server/services/rbac';
+
+export { hasAdminPermission, isAdminRole, ALL_ADMIN_PERMISSIONS } from '@/server/services/rbac';
+export type { AdminGuardFailure, AdminPermission, AppUserRole } from '@/server/services/rbac';
 
 const SESSION_DURATION_MS = 7 * 24 * 60 * 60 * 1000; // 7 days
 const BCRYPT_ROUNDS = 12;
@@ -31,7 +43,10 @@ export interface SessionUser {
   email: string;
   displayName: string;
   businessName: string;
-  role: 'RETAILER' | 'ADMIN';
+  role: AppUserRole;
+  permissions: AdminPermission[];
+  mustChangePassword: boolean;
+  isActive: boolean;
   kycStatus: 'NOT_SUBMITTED' | 'UNDER_REVIEW' | 'APPROVED' | 'REJECTED';
 }
 
@@ -79,7 +94,7 @@ export async function getSessionUserFromCookies(): Promise<SessionUser | null> {
     },
   });
 
-  if (!session || session.expiresAt.getTime() <= Date.now()) {
+  if (!session || session.expiresAt.getTime() <= Date.now() || !session.user.isActive) {
     return null;
   }
 
@@ -89,16 +104,49 @@ export async function getSessionUserFromCookies(): Promise<SessionUser | null> {
     displayName: session.user.displayName,
     businessName: session.user.businessName,
     role: session.user.role,
+    permissions: session.user.permissions,
+    mustChangePassword: session.user.mustChangePassword,
+    isActive: session.user.isActive,
     kycStatus: session.user.kycProfile?.status ?? 'NOT_SUBMITTED',
   };
 }
 
+export async function getRawSessionTokenFromCookies(): Promise<string | null> {
+  const cookieStore = await cookies();
+  return cookieStore.get(getSessionCookieName())?.value ?? null;
+}
+
+export type AdminGuardResult = { ok: true; user: SessionUser } | AdminGuardFailure;
+
 export async function requireAdminSession(): Promise<SessionUser | null> {
   const user = await getSessionUserFromCookies();
-  if (!user || user.role !== 'ADMIN') {
+  if (!user || !user.isActive || !isAdminRole(user.role)) {
     return null;
   }
   return user;
+}
+
+export async function requireAdminPermission(
+  permission: AdminPermission
+): Promise<AdminGuardResult> {
+  const user = await getSessionUserFromCookies();
+  const check = evaluateAdminPermission(user, permission);
+  if (!check.ok) return check;
+  return { ok: true, user: user! };
+}
+
+export async function requireSuperAdmin(): Promise<AdminGuardResult> {
+  const user = await getSessionUserFromCookies();
+  const check = evaluateSuperAdmin(user);
+  if (!check.ok) return check;
+  return { ok: true, user: user! };
+}
+
+export async function requirePasswordChangeSession(): Promise<AdminGuardResult> {
+  const user = await getSessionUserFromCookies();
+  const check = evaluatePasswordChangeSession(user);
+  if (!check.ok) return check;
+  return { ok: true, user: user! };
 }
 
 export function buildSessionCookieOptions(expiresAt: Date) {

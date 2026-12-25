@@ -74,6 +74,13 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    if (!user.isActive) {
+      return NextResponse.json(
+        { code: 'ACCOUNT_DISABLED', message: 'This account has been disabled. Contact a Super Admin.' },
+        { status: 403 }
+      );
+    }
+
     resetRateLimit(rateLimitKey);
 
     const { rawToken, expiresAt } = await createDbSession(user.id);
@@ -85,6 +92,7 @@ export async function POST(request: NextRequest) {
           displayName: user.displayName,
           businessName: user.businessName,
           role: user.role,
+          mustChangePassword: user.mustChangePassword,
           kycStatus: user.kycProfile?.status ?? 'NOT_SUBMITTED',
         },
       },

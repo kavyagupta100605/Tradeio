@@ -1,7 +1,7 @@
 'use client';
 
 import * as React from 'react';
-import { useAuthStore, useWishlistStore } from '@/store';
+import { useAuthStore, useCartStore, useWishlistStore } from '@/store';
 import type { KycStatus } from '@/types';
 import { QueryProvider } from './query-provider';
 
@@ -11,7 +11,7 @@ interface MeResponse {
     email: string;
     displayName: string;
     businessName: string;
-    role: 'RETAILER' | 'ADMIN';
+    role: 'RETAILER' | 'ADMIN' | 'SUPER_ADMIN';
     kycStatus: 'NOT_SUBMITTED' | 'UNDER_REVIEW' | 'APPROVED' | 'REJECTED';
   } | null;
   databaseConfigured: boolean;
@@ -38,6 +38,53 @@ function AuthSessionSync() {
   const setSessionUser = useAuthStore((state) => state.setSessionUser);
   const clearSessionUser = useAuthStore((state) => state.clearSessionUser);
   const setWishlistItems = useWishlistStore((state) => state.setItems);
+  const setCartItems = useCartStore((state) => state.setItems);
+
+  const loadCartFromDb = React.useCallback(async () => {
+    const cartRes = await fetch('/api/account/cart', {
+      credentials: 'include',
+      cache: 'no-store',
+    });
+    if (!cartRes.ok) return;
+    const cartPayload = (await cartRes.json()) as {
+      data: Array<{
+        productId: string;
+        variantId: string;
+        sku: string;
+        quantity: number;
+        slug: string | null;
+        title: string | null;
+        brandName: string | null;
+        imageUrl: string | null;
+        ram: string | null;
+        storage: string | null;
+        colorName: string | null;
+        moq: number | null;
+        maxDemoStock: number | null;
+        demoWholesalePrice: number | null;
+        createdAt: string;
+      }>;
+    };
+    setCartItems(
+      (cartPayload.data ?? []).map((row) => ({
+        productId: row.productId,
+        variantId: row.variantId,
+        sku: row.sku,
+        quantity: row.quantity,
+        addedAt: row.createdAt,
+        slug: row.slug ?? undefined,
+        title: row.title ?? undefined,
+        brandName: row.brandName ?? undefined,
+        imageUrl: row.imageUrl ?? undefined,
+        ram: row.ram ?? undefined,
+        storage: row.storage ?? undefined,
+        colorName: row.colorName ?? undefined,
+        moq: row.moq ?? undefined,
+        maxDemoStock: row.maxDemoStock ?? undefined,
+        demoWholesalePrice: row.demoWholesalePrice,
+      }))
+    );
+  }, [setCartItems]);
 
   const loadWishlistFromDb = React.useCallback(async () => {
     const wlRes = await fetch('/api/account/wishlist', {
@@ -90,10 +137,11 @@ function AuthSessionSync() {
             role: payload.data.role,
             kycStatus: mapKycStatus(payload.data.kycStatus),
           });
-          await loadWishlistFromDb();
+          await Promise.all([loadWishlistFromDb(), loadCartFromDb()]);
         } else if (!useAuthStore.getState().isDemoSession) {
           clearSessionUser();
           setWishlistItems([]);
+          setCartItems([]);
         }
       })
       .catch(() => {
@@ -103,13 +151,14 @@ function AuthSessionSync() {
     return () => {
       active = false;
     };
-  }, [setSessionUser, clearSessionUser, setWishlistItems, loadWishlistFromDb]);
+  }, [setSessionUser, clearSessionUser, setWishlistItems, setCartItems, loadWishlistFromDb, loadCartFromDb]);
 
-  // Re-fetch that specific user's DB wishlist whenever the signed-in userId changes
+  // Re-fetch that specific user's DB wishlist and cart whenever the signed-in userId changes
   React.useEffect(() => {
     if (!userId || isDemoSession) return;
     loadWishlistFromDb().catch(() => {});
-  }, [userId, isDemoSession, loadWishlistFromDb]);
+    loadCartFromDb().catch(() => {});
+  }, [userId, isDemoSession, loadWishlistFromDb, loadCartFromDb]);
 
   return null;
 }

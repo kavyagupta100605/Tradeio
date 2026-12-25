@@ -31,23 +31,40 @@ export interface EnrichedWishlistItem extends WishlistItem {
 
 interface CartStoreState {
   items: EnrichedCartItem[];
+  setItems: (items: EnrichedCartItem[]) => void;
   addItem: (item: Omit<EnrichedCartItem, 'addedAt'>) => void;
   removeItem: (variantId: string) => void;
   updateQuantity: (variantId: string, quantity: number) => void;
   clearCart: () => void;
 }
 
+function syncCartRequest(
+  method: 'POST' | 'PATCH' | 'DELETE',
+  payload?: Record<string, unknown>,
+  query?: string
+) {
+  if (typeof window === 'undefined') return;
+  const url = query ? `/api/account/cart?${query}` : '/api/account/cart';
+  fetch(url, {
+    method,
+    credentials: 'include',
+    headers: payload ? { 'Content-Type': 'application/json' } : undefined,
+    body: payload ? JSON.stringify(payload) : undefined,
+  }).catch(() => {
+    // Keep optimistic client state if offline or guest
+  });
+}
+
 /**
- * Local Cart Store (Zustand).
- * Allows guests to add items in Phase 1 while prices stay locked.
- * Checkout and payment remain disabled until real backend auth + inventory
- * re-validation are connected.
+ * Cart Store (Zustand + Neon PostgreSQL sync for logged-in users).
+ * Syncs per userId via /api/account/cart and clears to 0 when signed out.
  */
 export const useCartStore = create<CartStoreState>()(
   persist(
     (set) => ({
       items: [],
-      addItem: (newItem) =>
+      setItems: (items) => set({ items }),
+      addItem: (newItem) => {
         set((state) => {
           const existing = state.items.find((i) => i.variantId === newItem.variantId);
           if (existing) {
@@ -65,19 +82,28 @@ export const useCartStore = create<CartStoreState>()(
           return {
             items: [...state.items, { ...newItem, addedAt: new Date().toISOString() }],
           };
-        }),
-      removeItem: (variantId) =>
+        });
+        syncCartRequest('POST', { ...newItem });
+      },
+      removeItem: (variantId) => {
         set((state) => ({
           items: state.items.filter((i) => i.variantId !== variantId),
-        })),
-      updateQuantity: (variantId, quantity) =>
+        }));
+        syncCartRequest('DELETE', undefined, `variantId=${encodeURIComponent(variantId)}`);
+      },
+      updateQuantity: (variantId, quantity) => {
         set((state) => ({
           items:
             quantity <= 0
               ? state.items.filter((i) => i.variantId !== variantId)
               : state.items.map((i) => (i.variantId === variantId ? { ...i, quantity } : i)),
-        })),
-      clearCart: () => set({ items: [] }),
+        }));
+        syncCartRequest('PATCH', { variantId, quantity });
+      },
+      clearCart: () => {
+        set({ items: [] });
+        syncCartRequest('DELETE', undefined, 'clear=1');
+      },
     }),
     {
       name: 'marketbridge-cart',
