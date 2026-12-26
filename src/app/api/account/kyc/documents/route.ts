@@ -3,6 +3,7 @@ import { getPrisma, isDatabaseConfigured } from '@/server/infrastructure/prisma'
 import { checkRateLimit, recordRateLimitHit } from '@/server/infrastructure/rate-limit';
 import {
   buildPrivatePdfKey,
+  deletePrivatePdfObject,
   isKycStorageConfigured,
   putPrivatePdfObject,
 } from '@/server/infrastructure/storage';
@@ -168,35 +169,50 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  const saved = await prisma.kycDocumentSubmission.create({
-    data: {
-      kycProfileId: profile.id,
-      documentTypeId,
-      version: nextVersion,
-      docNameSnapshot: rule.documentType.name,
-      wasMandatory: rule.isMandatory,
-      documentNumber: numCheck.value,
-      storageKey,
-      originalName: file.name.slice(0, 160),
-      mimeType: pdfCheck.mimeType,
-      fileSizeBytes: pdfCheck.fileSizeBytes,
-      uploadStatus: 'INCOMPLETE',
-      reviewStatus: 'PENDING',
-    },
-    select: {
-      id: true,
-      documentTypeId: true,
-      version: true,
-      docNameSnapshot: true,
-      wasMandatory: true,
-      documentNumber: true,
-      originalName: true,
-      fileSizeBytes: true,
-      uploadStatus: true,
-      reviewStatus: true,
-      uploadedAt: true,
-    },
-  });
+  // AUD-006: Clean up stored PDF object if the database insert fails.
+  try {
+    const saved = await prisma.kycDocumentSubmission.create({
+      data: {
+        kycProfileId: profile.id,
+        documentTypeId,
+        version: nextVersion,
+        docNameSnapshot: rule.documentType.name,
+        wasMandatory: rule.isMandatory,
+        documentNumber: numCheck.value,
+        storageKey,
+        originalName: file.name.slice(0, 160),
+        mimeType: pdfCheck.mimeType,
+        fileSizeBytes: pdfCheck.fileSizeBytes,
+        uploadStatus: 'INCOMPLETE',
+        reviewStatus: 'PENDING',
+      },
+      select: {
+        id: true,
+        documentTypeId: true,
+        version: true,
+        docNameSnapshot: true,
+        wasMandatory: true,
+        documentNumber: true,
+        originalName: true,
+        fileSizeBytes: true,
+        uploadStatus: true,
+        reviewStatus: true,
+        uploadedAt: true,
+      },
+    });
 
-  return NextResponse.json({ data: saved }, { status: 201 });
+    return NextResponse.json({ data: saved }, { status: 201 });
+  } catch (err) {
+    console.error('KYC document DB insert failed, cleaning up stored PDF:', err);
+    await deletePrivatePdfObject(storageKey).catch((cleanupErr) => {
+      console.error('Failed to delete orphaned KYC PDF object:', cleanupErr);
+    });
+    return NextResponse.json(
+      {
+        code: 'DOCUMENT_SAVE_FAILED',
+        message: 'Unable to save document record. Please try again.',
+      },
+      { status: 500 }
+    );
+  }
 }

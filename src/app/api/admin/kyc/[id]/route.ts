@@ -96,18 +96,59 @@ export async function PATCH(
       }
     }
 
-    const updated = await prisma.kycProfile.update({
+    const existing = await prisma.kycProfile.findUnique({
       where: { id },
-      data: {
-        status: parsed.data.status,
-        reviewNotes: parsed.data.reviewNotes || null,
-      },
+      select: { id: true, userId: true, status: true, reviewNotes: true },
     });
+    if (!existing) {
+      return NextResponse.json({ code: 'NOT_FOUND', message: 'KYC record not found.' }, { status: 404 });
+    }
+
+    // AUD-007: Audit-log overall KYC decisions in the same transaction.
+    const updated = await prisma.$transaction(async (tx) => {
+      const profileUpdated = await tx.kycProfile.update({
+        where: { id },
+        data: {
+          status: parsed.data.status,
+          reviewNotes: parsed.data.reviewNotes || null,
+        },
+      });
+
+      await tx.adminAuditLog.create({
+        data: {
+          actorId: guard.user.id,
+          targetUserId: existing.userId,
+          action: parsed.data.status === 'APPROVED' ? 'KYC_APPROVED' : 'KYC_REJECTED',
+          beforeJson: JSON.stringify({
+            status: existing.status,
+            reviewNotes: existing.reviewNotes,
+          }),
+          afterJson: JSON.stringify({
+            status: profileUpdated.status,
+            reviewNotes: profileUpdated.reviewNotes,
+          }),
+        },
+      });
+
+      return profileUpdated;
+    });
+
     return NextResponse.json({ data: updated }, { status: 200 });
-  } catch {
+  } catch (error) {
+    const code =
+      typeof error === 'object' && error !== null && 'code' in error
+        ? String((error as { code?: unknown }).code)
+        : '';
+    if (code === 'P2025') {
+      return NextResponse.json(
+        { code: 'NOT_FOUND', message: 'KYC record not found.' },
+        { status: 404 }
+      );
+    }
+    console.error('Admin KYC decision error:', error);
     return NextResponse.json(
-      { code: 'NOT_FOUND', message: 'KYC record not found.' },
-      { status: 404 }
+      { code: 'INTERNAL_ERROR', message: 'Unable to update KYC status.' },
+      { status: 500 }
     );
   }
 }

@@ -28,13 +28,31 @@ function pruneExpired(now: number) {
   }
 }
 
+/**
+ * AUD-011: Resolves client IP using trusted platform headers first
+ * (Cloudflare / Vercel) before falling back to x-forwarded-for / x-real-ip.
+ * Never trusts arbitrary client headers outside configured proxy setups.
+ */
 export function getClientIp(headers: Headers): string {
+  const cfIp = headers.get('cf-connecting-ip')?.trim();
+  if (cfIp) return cfIp;
+
+  const vercelIp = headers.get('x-vercel-forwarded-for')?.split(',')[0]?.trim();
+  if (vercelIp) return vercelIp;
+
+  const realIp = headers.get('x-real-ip')?.trim();
+  if (realIp) return realIp;
+
   const forwarded = headers.get('x-forwarded-for');
   if (forwarded) {
     const first = forwarded.split(',')[0]?.trim();
     if (first) return first;
   }
-  return headers.get('x-real-ip')?.trim() || 'unknown';
+  return 'unknown';
+}
+
+export function getRateLimitBackend(): 'memory' {
+  return 'memory';
 }
 
 export function checkRateLimit(

@@ -67,7 +67,11 @@ export function validateKycPdfBuffer(buffer: Buffer): KycValidationResult {
 
 export type DocumentNumberValidationResult =
   | { ok: true; value: string | null }
-  | { ok: false; code: 'NUMBER_REQUIRED' | 'INVALID_NUMBER_FORMAT'; message: string };
+  | {
+      ok: false;
+      code: 'NUMBER_REQUIRED' | 'INVALID_NUMBER_FORMAT' | 'INVALID_NUMBER_PATTERN';
+      message: string;
+    };
 
 /**
  * Validates optional/required document number against KycDocumentType config.
@@ -96,17 +100,24 @@ export function validateKycDocumentNumber(
   }
 
   if (config.numberRegex) {
+    let regex: RegExp;
     try {
-      const regex = new RegExp(config.numberRegex);
-      if (!regex.test(trimmed)) {
-        return {
-          ok: false,
-          code: 'INVALID_NUMBER_FORMAT',
-          message: `Invalid format for ${config.numberLabel || `${config.name} number`}.`,
-        };
-      }
+      regex = new RegExp(config.numberRegex);
     } catch {
-      // Misconfigured regex should not crash upload validation; skip regex check safely.
+      // AUD-018: Reject upload if stored validation regex is invalid instead of skipping check.
+      return {
+        ok: false,
+        code: 'INVALID_NUMBER_PATTERN',
+        message: `Document validation rule for ${config.name} is misconfigured. Please contact support.`,
+      };
+    }
+
+    if (!regex.test(trimmed)) {
+      return {
+        ok: false,
+        code: 'INVALID_NUMBER_FORMAT',
+        message: `Invalid format for ${config.numberLabel || `${config.name} number`}.`,
+      };
     }
   }
 

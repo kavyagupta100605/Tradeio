@@ -5,7 +5,6 @@ import {
   ArrowRight,
   Clock,
   FileCheck2,
-  Heart,
   Package,
   ShieldCheck,
   ShoppingBag,
@@ -97,7 +96,6 @@ export default async function AdminDashboardPage() {
     totalCustomers,
     totalWishlistItems,
     recentUsers,
-    recentWishlists,
     pendingKyc,
     approvedKyc,
     rejectedKyc,
@@ -118,19 +116,6 @@ export default async function AdminDashboardPage() {
         take: 5,
         orderBy: { createdAt: 'desc' },
         select: { id: true, displayName: true, businessName: true, createdAt: true },
-      })
-      : Promise.resolve([]),
-    canCustomers
-      ? prisma.wishlistItem.findMany({
-        take: 5,
-        orderBy: { createdAt: 'desc' },
-        select: {
-          id: true,
-          title: true,
-          productId: true,
-          createdAt: true,
-          user: { select: { displayName: true } },
-        },
       })
       : Promise.resolve([]),
     canKyc

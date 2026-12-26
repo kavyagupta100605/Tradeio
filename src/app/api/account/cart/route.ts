@@ -68,20 +68,51 @@ export async function POST(request: NextRequest) {
 
   const d = parsed.data;
   const prisma = getPrisma();
-  const existing = await prisma.cartItem.findUnique({
-    where: { userId_variantId: { userId: user.id, variantId: d.variantId } },
-  });
+  const [existing, dbVariant] = await Promise.all([
+    prisma.cartItem.findUnique({
+      where: { userId_variantId: { userId: user.id, variantId: d.variantId } },
+    }),
+    prisma.productVariant.findUnique({
+      where: { sku: d.sku },
+      select: { moq: true, stockQuantity: true },
+    }),
+  ]);
 
   const nextQty = existing ? existing.quantity + d.quantity : d.quantity;
-  const cappedQty =
-    typeof d.maxDemoStock === 'number' && d.maxDemoStock > 0
-      ? Math.min(nextQty, d.maxDemoStock)
-      : nextQty;
+
+  // AUD-009: Prefer authoritative DB MOQ/stock over client-supplied values; never persist client prices.
+  const effectiveMoq = dbVariant ? dbVariant.moq : d.moq ?? 1;
+  const effectiveStock = dbVariant ? dbVariant.stockQuantity : d.maxDemoStock ?? null;
+
+  if (nextQty < effectiveMoq) {
+    return NextResponse.json(
+      {
+        code: 'MOQ_NOT_MET',
+        message: `Minimum order quantity for ${d.sku} is ${effectiveMoq}.`,
+      },
+      { status: 400 }
+    );
+  }
+  if (effectiveStock !== null && effectiveStock <= 0) {
+    return NextResponse.json(
+      { code: 'OUT_OF_STOCK', message: `${d.sku} is currently out of stock.` },
+      { status: 409 }
+    );
+  }
+  if (effectiveStock !== null && nextQty > effectiveStock) {
+    return NextResponse.json(
+      {
+        code: 'INSUFFICIENT_STOCK',
+        message: `Only ${effectiveStock} units available for ${d.sku}.`,
+      },
+      { status: 409 }
+    );
+  }
 
   const saved = await prisma.cartItem.upsert({
     where: { userId_variantId: { userId: user.id, variantId: d.variantId } },
     update: {
-      quantity: cappedQty,
+      quantity: nextQty,
       sku: d.sku,
       slug: d.slug ?? null,
       title: d.title ?? null,
@@ -90,17 +121,16 @@ export async function POST(request: NextRequest) {
       ram: d.ram ?? null,
       storage: d.storage ?? null,
       colorName: d.colorName ?? null,
-      moq: d.moq ?? null,
-      maxDemoStock: d.maxDemoStock ?? null,
-      demoWholesalePrice:
-        typeof d.demoWholesalePrice === 'number' ? Math.round(d.demoWholesalePrice) : null,
+      moq: effectiveMoq,
+      maxDemoStock: effectiveStock,
+      demoWholesalePrice: null,
     },
     create: {
       userId: user.id,
       productId: d.productId,
       variantId: d.variantId,
       sku: d.sku,
-      quantity: cappedQty,
+      quantity: nextQty,
       slug: d.slug ?? null,
       title: d.title ?? null,
       brandName: d.brandName ?? null,
@@ -108,10 +138,9 @@ export async function POST(request: NextRequest) {
       ram: d.ram ?? null,
       storage: d.storage ?? null,
       colorName: d.colorName ?? null,
-      moq: d.moq ?? null,
-      maxDemoStock: d.maxDemoStock ?? null,
-      demoWholesalePrice:
-        typeof d.demoWholesalePrice === 'number' ? Math.round(d.demoWholesalePrice) : null,
+      moq: effectiveMoq,
+      maxDemoStock: effectiveStock,
+      demoWholesalePrice: null,
     },
   });
 
@@ -145,9 +174,53 @@ export async function PATCH(request: NextRequest) {
     return NextResponse.json({ status: 'removed' }, { status: 200 });
   }
 
+  const existing = await prisma.cartItem.findUnique({
+    where: { userId_variantId: { userId: user.id, variantId: parsed.data.variantId } },
+  });
+  if (!existing) {
+    return NextResponse.json({ code: 'NOT_FOUND', message: 'Cart item not found.' }, { status: 404 });
+  }
+
+  const dbVariant = await prisma.productVariant.findUnique({
+    where: { sku: existing.sku },
+    select: { moq: true, stockQuantity: true },
+  });
+  const effectiveMoq = dbVariant ? dbVariant.moq : existing.moq ?? 1;
+  const effectiveStock = dbVariant ? dbVariant.stockQuantity : existing.maxDemoStock ?? null;
+
+  if (parsed.data.quantity < effectiveMoq) {
+    return NextResponse.json(
+      {
+        code: 'MOQ_NOT_MET',
+        message: `Minimum order quantity for ${existing.sku} is ${effectiveMoq}.`,
+      },
+      { status: 400 }
+    );
+  }
+  if (effectiveStock !== null && effectiveStock <= 0) {
+    return NextResponse.json(
+      { code: 'OUT_OF_STOCK', message: `${existing.sku} is currently out of stock.` },
+      { status: 409 }
+    );
+  }
+  if (effectiveStock !== null && parsed.data.quantity > effectiveStock) {
+    return NextResponse.json(
+      {
+        code: 'INSUFFICIENT_STOCK',
+        message: `Only ${effectiveStock} units available for ${existing.sku}.`,
+      },
+      { status: 409 }
+    );
+  }
+
   await prisma.cartItem.updateMany({
     where: { userId: user.id, variantId: parsed.data.variantId },
-    data: { quantity: parsed.data.quantity },
+    data: {
+      quantity: parsed.data.quantity,
+      moq: effectiveMoq,
+      maxDemoStock: effectiveStock,
+      demoWholesalePrice: null,
+    },
   });
 
   return NextResponse.json({ status: 'updated' }, { status: 200 });

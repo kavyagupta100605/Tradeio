@@ -7,7 +7,7 @@ import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { Eye, EyeOff } from 'lucide-react';
 import { z } from 'zod';
-import { Button, Checkbox } from '@/components/ui';
+import { Button } from '@/components/ui';
 import { SITE_CONFIG } from '@/lib/config/site';
 import { loginSchema } from '@/server/validators/auth.validator';
 import { isAdminRole } from '@/server/services/rbac';
@@ -20,7 +20,6 @@ export default function LoginPage() {
   const router = useRouter();
   const setSessionUser = useAuthStore((state) => state.setSessionUser);
   const [showPassword, setShowPassword] = React.useState(false);
-  const [rememberMe, setRememberMe] = React.useState(true);
   const [serverError, setServerError] = React.useState<string | null>(null);
 
   const {
@@ -34,11 +33,17 @@ export default function LoginPage() {
 
   const onSubmit = async (values: LoginValues) => {
     setServerError(null);
-    const res = await fetch('/api/auth/login', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(values),
-    });
+    let res: Response;
+    try {
+      res = await fetch('/api/auth/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(values),
+      });
+    } catch {
+      setServerError('Network error. Please check your connection and try again.');
+      return;
+    }
 
     const payload = (await res.json().catch(() => null)) as {
       message?: string;
@@ -151,12 +156,7 @@ export default function LoginPage() {
           ) : null}
         </div>
 
-        <div className="flex items-center justify-between pt-1">
-          <Checkbox
-            label="Remember me"
-            checked={rememberMe}
-            onChange={(e) => setRememberMe(e.target.checked)}
-          />
+        <div className="flex items-center justify-end pt-1">
           <Link
             href="/forgot-password"
             className="text-sm font-medium text-foreground-muted underline underline-offset-2 hover:text-brand-primary"

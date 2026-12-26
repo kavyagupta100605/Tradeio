@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { getPrisma, isDatabaseConfigured } from '@/server/infrastructure/prisma';
 import { requireAdminPermission } from '@/server/services/auth.service';
+import { buildPaginationMeta, parsePaginationParams } from '@/server/services/pagination';
+import { deriveDbStockStatus } from '@/server/services/stock-status';
 
 const createProductSchema = z.object({
   title: z.string().trim().min(2).max(120),
@@ -26,13 +28,7 @@ function toSlug(value: string): string {
     .replace(/^-|-$/g, '');
 }
 
-function deriveDbStatus(stock: number) {
-  if (stock <= 0) return 'OUT_OF_STOCK' as const;
-  if (stock <= 10) return 'LOW_STOCK' as const;
-  return 'IN_STOCK' as const;
-}
-
-export async function GET() {
+export async function GET(request: NextRequest) {
   if (!isDatabaseConfigured()) {
     return NextResponse.json({ code: 'DATABASE_NOT_CONFIGURED', message: 'DATABASE_URL not configured.' }, { status: 503 });
   }
@@ -41,17 +37,26 @@ export async function GET() {
     return NextResponse.json({ code: guard.error, message: guard.message }, { status: guard.status });
   }
 
+  const { page, pageSize, skip, take } = parsePaginationParams(request.nextUrl.searchParams);
   const prisma = getPrisma();
-  const products = await prisma.product.findMany({
-    include: {
-      brand: true,
-      category: true,
-      variants: { orderBy: { sku: 'asc' } },
-    },
-    orderBy: { createdAt: 'desc' },
-  });
+  const [products, total] = await Promise.all([
+    prisma.product.findMany({
+      skip,
+      take,
+      include: {
+        brand: true,
+        category: true,
+        variants: { orderBy: { sku: 'asc' } },
+      },
+      orderBy: { createdAt: 'desc' },
+    }),
+    prisma.product.count(),
+  ]);
 
-  return NextResponse.json({ data: products }, { status: 200 });
+  return NextResponse.json(
+    { data: products, meta: buildPaginationMeta(total, page, pageSize) },
+    { status: 200 }
+  );
 }
 
 export async function POST(request: NextRequest) {
@@ -108,7 +113,7 @@ export async function POST(request: NextRequest) {
             stockQuantity: d.stockQuantity,
             moq: d.moq,
             wholesalePrice: d.wholesalePrice,
-            availabilityStatus: deriveDbStatus(d.stockQuantity),
+            availabilityStatus: deriveDbStockStatus(d.stockQuantity),
           },
         },
       },

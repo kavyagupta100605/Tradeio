@@ -1,8 +1,9 @@
-import { NextResponse } from 'next/server';
+import { NextRequest, NextResponse } from 'next/server';
 import { getPrisma, isDatabaseConfigured } from '@/server/infrastructure/prisma';
 import { requireAdminPermission } from '@/server/services/auth.service';
+import { buildPaginationMeta, parsePaginationParams } from '@/server/services/pagination';
 
-export async function GET() {
+export async function GET(request: NextRequest) {
   if (!isDatabaseConfigured()) {
     return NextResponse.json(
       { code: 'DATABASE_NOT_CONFIGURED', message: 'DATABASE_URL not configured.' },
@@ -18,30 +19,40 @@ export async function GET() {
     );
   }
 
+  const { page, pageSize, skip, take } = parsePaginationParams(request.nextUrl.searchParams);
   const prisma = getPrisma();
-  const users = await prisma.user.findMany({
-    where: { role: 'RETAILER' },
-    select: {
-      id: true,
-      displayName: true,
-      businessName: true,
-      email: true,
-      role: true,
-      createdAt: true,
-      kycProfile: {
-        select: {
-          status: true,
-          gstNumber: true,
+  const where = { role: 'RETAILER' as const };
+  const [users, total] = await Promise.all([
+    prisma.user.findMany({
+      where,
+      skip,
+      take,
+      select: {
+        id: true,
+        displayName: true,
+        businessName: true,
+        email: true,
+        role: true,
+        createdAt: true,
+        kycProfile: {
+          select: {
+            status: true,
+            gstNumber: true,
+          },
+        },
+        _count: {
+          select: {
+            wishlistItems: true,
+          },
         },
       },
-      _count: {
-        select: {
-          wishlistItems: true,
-        },
-      },
-    },
-    orderBy: { createdAt: 'desc' },
-  });
+      orderBy: { createdAt: 'desc' },
+    }),
+    prisma.user.count({ where }),
+  ]);
 
-  return NextResponse.json({ data: users }, { status: 200 });
+  return NextResponse.json(
+    { data: users, meta: buildPaginationMeta(total, page, pageSize) },
+    { status: 200 }
+  );
 }

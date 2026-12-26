@@ -72,11 +72,16 @@ export async function POST(request: NextRequest) {
     });
   });
 
-  await sendPasswordResetEmail({
+  const emailResult = await sendPasswordResetEmail({
     to: user.email,
     displayName: user.displayName,
     resetToken: rawToken,
   });
+
+  // AUD-026: Log delivery failures internally without revealing account existence to caller.
+  if (!emailResult.sent) {
+    console.error('Password reset email delivery failed:', emailResult.reason ?? 'UNKNOWN');
+  }
 
   return NextResponse.json({ message: GENERIC_MESSAGE }, { status: 200 });
 }

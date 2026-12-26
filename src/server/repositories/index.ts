@@ -77,5 +77,4 @@ export function createServerRepositories(): ServerRepositories {
 
 export * from './interfaces';
 export * from './api.repository';
-export * from './demo-product.repository';
 export * from './unconfigured-dev.repository';
