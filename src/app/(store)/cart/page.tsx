@@ -178,16 +178,19 @@ export default function CartPage() {
                   href="/login"
                   className="inline-flex h-10 w-full items-center justify-center rounded-md bg-brand-primary px-4 text-sm font-medium text-white hover:bg-brand-primary-hover"
                 >
-                  Demo Sign In to Unlock Prices
+                  Sign In to Checkout
                 </Link>
-              ) : null}
-
-              <Button fullWidth disabled>
-                Checkout Disabled in Demo Mode
-              </Button>
+              ) : (
+                <Link
+                  href="/checkout"
+                  className="inline-flex h-10 w-full items-center justify-center rounded-md bg-brand-primary px-4 text-sm font-medium text-white hover:bg-brand-primary-hover"
+                >
+                  Proceed to Checkout
+                </Link>
+              )}
               <p className="text-xs leading-relaxed text-foreground-subtle">
-                Real checkout requires authenticated backend sessions, KYC approval, and live
-                server-side inventory re-validation.
+                Uses <strong>Razorpay Test Mode</strong> (no real money charged). Approved KYC and
+                live DB inventory are verified on the server.
               </p>
             </CardContent>
           </Card>

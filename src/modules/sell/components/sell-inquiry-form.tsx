@@ -26,6 +26,7 @@ const CONDITION_OPTIONS = [
 
 export function SellInquiryForm() {
   const [submittedModel, setSubmittedModel] = React.useState<string | null>(null);
+  const [error, setError] = React.useState<string | null>(null);
 
   const {
     register,
@@ -45,7 +46,19 @@ export function SellInquiryForm() {
     },
   });
 
-  const onSubmit = (values: SellInquiryFormValues) => {
+  const onSubmit = async (values: SellInquiryFormValues) => {
+    setError(null);
+    const res = await fetch('/api/account/sell-inquiries', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      credentials: 'include',
+      body: JSON.stringify(values),
+    });
+    const payload = (await res.json().catch(() => null)) as { message?: string } | null;
+    if (!res.ok) {
+      setError(payload?.message ?? 'Unable to submit sell inquiry.');
+      return;
+    }
     setSubmittedModel(values.brandAndModel);
     reset();
   };
@@ -57,11 +70,11 @@ export function SellInquiryForm() {
           <CheckCircle2 className="mx-auto h-10 w-10 text-status-success" aria-hidden="true" />
           <div className="space-y-1">
             <h2 className="text-lg font-semibold text-foreground">
-              Demo inquiry submitted
+              Sell inquiry submitted
             </h2>
             <p className="text-sm text-foreground-muted">
-              Received preview request for <strong>{submittedModel}</strong>. No data was sent to an
-              external server in Phase 1.
+              Saved your buyback request for <strong>{submittedModel}</strong>. Signed-in users can
+              track its status under <strong>Dashboard → Selling History</strong>.
             </p>
           </div>
           <Button variant="outline" onClick={() => setSubmittedModel(null)}>
@@ -76,7 +89,7 @@ export function SellInquiryForm() {
     <Card>
       <CardHeader>
         <h2 className="text-base font-semibold text-foreground">
-          Request a Buyback Quote (Phase 1 Demo Form)
+          Request a Buyback Quote
         </h2>
       </CardHeader>
       <CardContent>
@@ -144,8 +157,12 @@ export function SellInquiryForm() {
             ) : null}
           </div>
 
+          {error ? (
+            <p className="text-xs font-medium text-status-danger">{error}</p>
+          ) : null}
+
           <Button type="submit" disabled={isSubmitting}>
-            Submit Demo Inquiry
+            {isSubmitting ? 'Submitting…' : 'Submit Inquiry'}
           </Button>
         </form>
       </CardContent>

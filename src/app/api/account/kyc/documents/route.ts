@@ -8,6 +8,7 @@ import {
 } from '@/server/infrastructure/storage';
 import { getSessionUserFromCookies } from '@/server/services/auth.service';
 import {
+  KYC_MAX_FILE_SIZE_BYTES,
   validateKycDocumentNumber,
   validateKycPdfBuffer,
 } from '@/server/services/kyc-validator';
@@ -123,6 +124,20 @@ export async function POST(request: NextRequest) {
   );
   if (!numCheck.ok) {
     return NextResponse.json({ code: numCheck.code, message: numCheck.message }, { status: 400 });
+  }
+
+  // AUD-005: Check file.size BEFORE reading into memory with arrayBuffer()
+  if (file.size === 0) {
+    return NextResponse.json(
+      { code: 'FILE_EMPTY', message: 'Uploaded PDF file is empty.' },
+      { status: 400 }
+    );
+  }
+  if (file.size > KYC_MAX_FILE_SIZE_BYTES) {
+    return NextResponse.json(
+      { code: 'FILE_TOO_LARGE', message: 'PDF file exceeds the maximum allowed size of 2 MB.' },
+      { status: 400 }
+    );
   }
 
   const buffer = Buffer.from(await file.arrayBuffer());

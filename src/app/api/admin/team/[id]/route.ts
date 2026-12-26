@@ -1,12 +1,12 @@
+import crypto from 'crypto';
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { getPrisma, isDatabaseConfigured } from '@/server/infrastructure/prisma';
-import {
-  generateSecurePassword,
-  sendWorkerCredentialsEmail,
-} from '@/server/infrastructure/email';
-import { hashPassword, requireSuperAdmin } from '@/server/services/auth.service';
+import { sendWorkerSetPasswordEmail } from '@/server/infrastructure/email';
+import { hashSessionToken, requireSuperAdmin } from '@/server/services/auth.service';
 import { ALL_ADMIN_PERMISSIONS, type AdminPermission } from '@/server/services/rbac';
+
+const WORKER_SET_PASSWORD_TTL_MS = 24 * 60 * 60 * 1000;
 
 const permissionEnum = z.enum(ALL_ADMIN_PERMISSIONS as [AdminPermission, ...AdminPermission[]]);
 
@@ -14,17 +14,15 @@ const updateWorkerSchema = z
   .object({
     permissions: z.array(permissionEnum).optional(),
     isActive: z.boolean().optional(),
-    newPassword: z.string().min(8, 'New password must be at least 8 characters.').max(128).optional(),
-    generatePassword: z.boolean().optional(),
+    sendSetPasswordLink: z.boolean().optional(),
   })
   .refine(
     (data) =>
       data.permissions !== undefined ||
       data.isActive !== undefined ||
-      data.newPassword !== undefined ||
-      data.generatePassword === true,
+      data.sendSetPasswordLink === true,
     {
-      message: 'Provide permissions, isActive, or a password reset.',
+      message: 'Provide permissions, isActive, or sendSetPasswordLink.',
     }
   );
 
@@ -90,12 +88,10 @@ export async function PATCH(
       ? Array.from(new Set(parsed.data.permissions))
       : undefined;
   const nextIsActive = parsed.data.isActive;
-  const plainResetPassword = parsed.data.generatePassword
-    ? generateSecurePassword(12)
-    : parsed.data.newPassword;
-  const nextPasswordHash = plainResetPassword
-    ? await hashPassword(plainResetPassword)
-    : undefined;
+  const issueResetLink = parsed.data.sendSetPasswordLink === true;
+  const rawToken = issueResetLink ? crypto.randomBytes(32).toString('hex') : null;
+  const tokenHash = rawToken ? hashSessionToken(rawToken) : null;
+  const expiresAt = issueResetLink ? new Date(Date.now() + WORKER_SET_PASSWORD_TTL_MS) : null;
 
   const updated = await prisma.$transaction(async (tx) => {
     const user = await tx.user.update({
@@ -103,9 +99,6 @@ export async function PATCH(
       data: {
         ...(nextPermissions !== undefined ? { permissions: nextPermissions } : {}),
         ...(nextIsActive !== undefined ? { isActive: nextIsActive } : {}),
-        ...(nextPasswordHash !== undefined
-          ? { passwordHash: nextPasswordHash, mustChangePassword: false }
-          : {}),
       },
       select: {
         id: true,
@@ -120,18 +113,30 @@ export async function PATCH(
       },
     });
 
-    if (nextIsActive === false || nextPasswordHash !== undefined) {
+    if (issueResetLink && tokenHash && expiresAt) {
+      await tx.passwordResetToken.deleteMany({
+        where: { userId: target.id, usedAt: null },
+      });
+      await tx.passwordResetToken.create({
+        data: {
+          userId: target.id,
+          tokenHash,
+          expiresAt,
+        },
+      });
+    }
+
+    if (nextIsActive === false || issueResetLink) {
       await tx.session.deleteMany({ where: { userId: target.id } });
     }
 
-    const action =
-      nextPasswordHash !== undefined
-        ? 'WORKER_PASSWORD_RESET'
-        : nextIsActive === false
-          ? 'WORKER_DISABLED'
-          : nextIsActive === true
-            ? 'WORKER_ENABLED'
-            : 'PERMISSIONS_UPDATED';
+    const action = issueResetLink
+      ? 'WORKER_PASSWORD_LINK_SENT'
+      : nextIsActive === false
+        ? 'WORKER_DISABLED'
+        : nextIsActive === true
+          ? 'WORKER_ENABLED'
+          : 'PERMISSIONS_UPDATED';
 
     await tx.adminAuditLog.create({
       data: {
@@ -145,7 +150,7 @@ export async function PATCH(
         afterJson: JSON.stringify({
           permissions: user.permissions,
           isActive: user.isActive,
-          ...(nextPasswordHash !== undefined ? { passwordReset: true } : {}),
+          ...(issueResetLink ? { setPasswordLinkIssued: true } : {}),
         }),
       },
     });
@@ -153,17 +158,16 @@ export async function PATCH(
     return user;
   });
 
-  if (plainResetPassword) {
-    const emailResult = await sendWorkerCredentialsEmail({
+  if (issueResetLink && rawToken) {
+    const emailResult = await sendWorkerSetPasswordEmail({
       to: updated.email,
       displayName: updated.displayName,
-      password: plainResetPassword,
+      token: rawToken,
       isReset: true,
     });
     return NextResponse.json(
       {
         data: updated,
-        generatedPassword: plainResetPassword,
         emailSent: emailResult.sent,
         emailReason: emailResult.reason ?? null,
       },
@@ -172,67 +176,4 @@ export async function PATCH(
   }
 
   return NextResponse.json({ data: updated }, { status: 200 });
-}
-
-export async function DELETE(
-  _request: NextRequest,
-  context: { params: Promise<{ id: string }> }
-) {
-  if (!isDatabaseConfigured()) {
-    return NextResponse.json(
-      { code: 'DATABASE_NOT_CONFIGURED', message: 'DATABASE_URL not configured.' },
-      { status: 503 }
-    );
-  }
-
-  const guard = await requireSuperAdmin();
-  if (!guard.ok) {
-    return NextResponse.json({ code: guard.error, message: guard.message }, { status: guard.status });
-  }
-
-  const { id } = await context.params;
-  if (id === guard.user.id) {
-    return NextResponse.json(
-      { code: 'FORBIDDEN', message: 'You cannot delete your own account.' },
-      { status: 403 }
-    );
-  }
-
-  const prisma = getPrisma();
-  const target = await prisma.user.findUnique({
-    where: { id },
-    select: { id: true, email: true, displayName: true, role: true, permissions: true, isActive: true },
-  });
-
-  if (!target) {
-    return NextResponse.json({ code: 'NOT_FOUND', message: 'Account not found.' }, { status: 404 });
-  }
-
-  if (target.role !== 'ADMIN') {
-    return NextResponse.json(
-      { code: 'FORBIDDEN', message: 'Team management can only delete ADMIN worker accounts.' },
-      { status: 403 }
-    );
-  }
-
-  await prisma.$transaction(async (tx) => {
-    await tx.adminAuditLog.create({
-      data: {
-        actorId: guard.user.id,
-        targetUserId: target.id,
-        action: 'WORKER_DELETED',
-        beforeJson: JSON.stringify({
-          email: target.email,
-          displayName: target.displayName,
-          permissions: target.permissions,
-          isActive: target.isActive,
-        }),
-        afterJson: JSON.stringify({ deleted: true }),
-      },
-    });
-    await tx.session.deleteMany({ where: { userId: target.id } });
-    await tx.user.delete({ where: { id: target.id } });
-  });
-
-  return NextResponse.json({ status: 'deleted' }, { status: 200 });
 }

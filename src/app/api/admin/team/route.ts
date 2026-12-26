@@ -1,12 +1,16 @@
+import crypto from 'crypto';
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { getPrisma, isDatabaseConfigured } from '@/server/infrastructure/prisma';
+import { sendWorkerSetPasswordEmail } from '@/server/infrastructure/email';
 import {
-  generateSecurePassword,
-  sendWorkerCredentialsEmail,
-} from '@/server/infrastructure/email';
-import { hashPassword, requireSuperAdmin } from '@/server/services/auth.service';
+  hashPassword,
+  hashSessionToken,
+  requireSuperAdmin,
+} from '@/server/services/auth.service';
 import { ALL_ADMIN_PERMISSIONS, type AdminPermission } from '@/server/services/rbac';
+
+const WORKER_SET_PASSWORD_TTL_MS = 24 * 60 * 60 * 1000;
 
 const permissionEnum = z.enum(ALL_ADMIN_PERMISSIONS as [AdminPermission, ...AdminPermission[]]);
 
@@ -82,8 +86,11 @@ export async function POST(request: NextRequest) {
   }
 
   const uniquePermissions = Array.from(new Set(parsed.data.permissions));
-  const generatedPassword = generateSecurePassword(12);
-  const passwordHash = await hashPassword(generatedPassword);
+  // Store an unusable random password hash until the worker sets their own password via single-use link.
+  const unusablePasswordHash = await hashPassword(crypto.randomBytes(32).toString('hex'));
+  const rawToken = crypto.randomBytes(32).toString('hex');
+  const tokenHash = hashSessionToken(rawToken);
+  const expiresAt = new Date(Date.now() + WORKER_SET_PASSWORD_TTL_MS);
   const prisma = getPrisma();
 
   try {
@@ -93,10 +100,9 @@ export async function POST(request: NextRequest) {
           email: parsed.data.email,
           displayName: parsed.data.displayName,
           businessName: 'MarketBridge Admin Team',
-          passwordHash,
+          passwordHash: unusablePasswordHash,
           role: 'ADMIN',
           permissions: uniquePermissions,
-          // Workers cannot change or reset their own password; Super Admin manages it.
           mustChangePassword: false,
           isActive: true,
         },
@@ -113,6 +119,14 @@ export async function POST(request: NextRequest) {
         },
       });
 
+      await tx.passwordResetToken.create({
+        data: {
+          userId: created.id,
+          tokenHash,
+          expiresAt,
+        },
+      });
+
       await tx.adminAuditLog.create({
         data: {
           actorId: guard.user.id,
@@ -121,8 +135,8 @@ export async function POST(request: NextRequest) {
           afterJson: JSON.stringify({
             email: created.email,
             permissions: uniquePermissions,
-            mustChangePassword: false,
             isActive: true,
+            setPasswordLinkIssued: true,
           }),
         },
       });
@@ -130,17 +144,16 @@ export async function POST(request: NextRequest) {
       return created;
     });
 
-    const emailResult = await sendWorkerCredentialsEmail({
+    const emailResult = await sendWorkerSetPasswordEmail({
       to: worker.email,
       displayName: worker.displayName,
-      password: generatedPassword,
+      token: rawToken,
       isReset: false,
     });
 
     return NextResponse.json(
       {
         data: worker,
-        generatedPassword,
         emailSent: emailResult.sent,
         emailReason: emailResult.reason ?? null,
       },

@@ -30,7 +30,7 @@ export default async function AdminDashboardLayout({
   if (!admin) {
     redirect('/admin/login');
   }
-  if (admin.mustChangePassword) {
+  if (admin.role === 'SUPER_ADMIN' && admin.mustChangePassword) {
     redirect('/admin/change-password');
   }
 

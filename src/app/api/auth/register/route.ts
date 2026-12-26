@@ -43,6 +43,8 @@ export async function POST(request: NextRequest) {
         }
       );
     }
+    // Count EVERY registration attempt (including invalid & duplicate email attempts).
+    recordRateLimitHit(rateLimitKey, REGISTER_WINDOW_MS);
 
     const body: unknown = await request.json();
     const parsed = registerSchema.safeParse(body);
@@ -85,7 +87,6 @@ export async function POST(request: NextRequest) {
     });
 
     const { rawToken, expiresAt } = await createDbSession(user.id);
-    recordRateLimitHit(rateLimitKey, REGISTER_WINDOW_MS);
     const response = NextResponse.json(
       { data: { ...user, kycStatus: 'NOT_SUBMITTED' } },
       { status: 201 }

@@ -117,3 +117,69 @@ export function resolveDataProviderMode(
 
   return parsed.data;
 }
+
+export interface RazorpayTestConfig {
+  provider: 'razorpay';
+  mode: 'test';
+  keyId: string;
+  keySecret: string;
+  webhookSecret: string;
+}
+
+/**
+ * Strict server-only Razorpay Test Mode configuration guard.
+ * Rejects live mode, missing credentials, and non-test key prefixes.
+ * Never expose keySecret or webhookSecret to the browser.
+ */
+export function resolveRazorpayTestConfig(
+  env: Record<string, string | undefined> = process.env
+): RazorpayTestConfig {
+  const provider = env.PAYMENT_PROVIDER?.trim().toLowerCase() || 'razorpay';
+  if (provider !== 'razorpay') {
+    throw new Error(
+      `Unsupported PAYMENT_PROVIDER "${provider}". This milestone supports only "razorpay".`
+    );
+  }
+
+  const mode = env.RAZORPAY_MODE?.trim().toLowerCase();
+  if (mode !== 'test') {
+    throw new Error(
+      `SECURITY ERROR: RAZORPAY_MODE must be explicitly set to "test" for this milestone (received "${mode ?? ''}"). Live mode is blocked.`
+    );
+  }
+
+  const keyId = env.RAZORPAY_KEY_ID?.trim() ?? '';
+  const keySecret = env.RAZORPAY_KEY_SECRET?.trim() ?? '';
+  const webhookSecret = env.RAZORPAY_WEBHOOK_SECRET?.trim() ?? '';
+
+  if (!keyId || !keySecret || !webhookSecret) {
+    throw new Error(
+      'Razorpay Test Mode credentials are incomplete. Set RAZORPAY_KEY_ID, RAZORPAY_KEY_SECRET, and RAZORPAY_WEBHOOK_SECRET on the server.'
+    );
+  }
+
+  if (!keyId.startsWith('rzp_test_')) {
+    throw new Error(
+      'SECURITY ERROR: RAZORPAY_KEY_ID must be a Test Mode key starting with "rzp_test_".'
+    );
+  }
+
+  return {
+    provider: 'razorpay',
+    mode: 'test',
+    keyId,
+    keySecret,
+    webhookSecret,
+  };
+}
+
+export function isRazorpayTestConfigured(
+  env: Record<string, string | undefined> = process.env
+): boolean {
+  try {
+    resolveRazorpayTestConfig(env);
+    return true;
+  } catch {
+    return false;
+  }
+}

@@ -78,12 +78,30 @@ describe('inventory.service', () => {
     expect(validateVariantQuantity(variant, 4)).toMatchObject({ isValid: true });
   });
 
-  it('redacts wholesale pricing for guests', () => {
-    const product = makeProduct([makeVariant()]);
-    const guestProduct = redactPricingForGuest(product, false);
+  it('redacts wholesale pricing and strips extra price/cost fields for guests', () => {
+    const product = {
+      ...makeProduct([
+        {
+          ...makeVariant(),
+          ...({ costPrice: 12000, supplierPrice: 11000, demoWholesalePrice: 19999 } as Record<
+            string,
+            unknown
+          >),
+        } as ProductVariant,
+      ]),
+      ...({ costPrice: 12000, internalMargin: 35 } as Record<string, unknown>),
+    } as Product;
+
+    const guestProduct = redactPricingForGuest(product, false) as Product & Record<string, unknown>;
+    const guestVariant = guestProduct.variants[0] as ProductVariant & Record<string, unknown>;
     const retailerProduct = redactPricingForGuest(product, true);
 
-    expect(guestProduct.variants[0]?.price).toBeNull();
+    expect(guestVariant.price).toBeNull();
+    expect(guestVariant.costPrice).toBeUndefined();
+    expect(guestVariant.supplierPrice).toBeUndefined();
+    expect(guestVariant.demoWholesalePrice).toBeUndefined();
+    expect(guestProduct.costPrice).toBeUndefined();
+    expect(guestProduct.internalMargin).toBeUndefined();
     expect(retailerProduct.variants[0]?.price?.wholesalePrice).toBe(20000);
   });
 });

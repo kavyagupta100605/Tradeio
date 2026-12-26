@@ -56,7 +56,7 @@ export async function POST(request: NextRequest) {
     record.usedAt !== null ||
     record.expiresAt.getTime() <= Date.now() ||
     !record.user.isActive ||
-    record.user.role !== 'RETAILER'
+    (record.user.role !== 'RETAILER' && record.user.role !== 'ADMIN')
   ) {
     return NextResponse.json(
       { code: 'INVALID_TOKEN', message: 'This reset link is invalid or has expired.' },

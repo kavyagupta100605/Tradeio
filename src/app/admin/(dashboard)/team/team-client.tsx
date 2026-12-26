@@ -1,7 +1,7 @@
 'use client';
 
 import * as React from 'react';
-import { Check, Copy, KeyRound, Mail, ShieldCheck, Trash2, UserPlus } from 'lucide-react';
+import { KeyRound, Mail, ShieldCheck, UserPlus } from 'lucide-react';
 import { Badge, Button, Card, CardContent, CardHeader, Input, LoadingState } from '@/components/ui';
 import { ALL_ADMIN_PERMISSIONS, type AdminPermission } from '@/server/services/rbac';
 
@@ -26,10 +26,9 @@ interface AuditLogRow {
   createdAt: string;
 }
 
-interface CredentialBanner {
+interface LinkStatusBanner {
   title: string;
   email: string;
-  password: string;
   emailSent: boolean;
   emailReason: string | null;
 }
@@ -49,17 +48,12 @@ export default function AdminTeamClient({ currentUserId }: { currentUserId: stri
   const [busyId, setBusyId] = React.useState<string | null>(null);
   const [error, setError] = React.useState<string | null>(null);
   const [notice, setNotice] = React.useState<string | null>(null);
-  const [credentialBanner, setCredentialBanner] = React.useState<CredentialBanner | null>(null);
-  const [copied, setCopied] = React.useState(false);
+  const [linkBanner, setLinkBanner] = React.useState<LinkStatusBanner | null>(null);
 
   const [displayName, setDisplayName] = React.useState('');
   const [email, setEmail] = React.useState('');
   const [newPermissions, setNewPermissions] = React.useState<AdminPermission[]>(['DASHBOARD']);
   const [creating, setCreating] = React.useState(false);
-
-  // Per-worker Change Password state
-  const [resetMemberId, setResetMemberId] = React.useState<string | null>(null);
-  const [resetPasswordInput, setResetPasswordInput] = React.useState('');
 
   const loadTeam = React.useCallback(async () => {
     setLoading(true);
@@ -84,17 +78,11 @@ export default function AdminTeamClient({ currentUserId }: { currentUserId: stri
     );
   };
 
-  const handleCopyPassword = async (password: string) => {
-    await navigator.clipboard.writeText(password).catch(() => {});
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
-  };
-
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
     setNotice(null);
-    setCredentialBanner(null);
+    setLinkBanner(null);
     setCreating(true);
     const res = await fetch('/api/admin/team', {
       method: 'POST',
@@ -110,7 +98,6 @@ export default function AdminTeamClient({ currentUserId }: { currentUserId: stri
     const payload = (await res.json().catch(() => null)) as {
       message?: string;
       data?: TeamMember;
-      generatedPassword?: string;
       emailSent?: boolean;
       emailReason?: string | null;
     } | null;
@@ -124,11 +111,10 @@ export default function AdminTeamClient({ currentUserId }: { currentUserId: stri
     setEmail('');
     setNewPermissions(['DASHBOARD']);
 
-    if (payload?.data && payload.generatedPassword) {
-      setCredentialBanner({
+    if (payload?.data) {
+      setLinkBanner({
         title: `Worker created: ${payload.data.displayName}`,
         email: payload.data.email,
-        password: payload.generatedPassword,
         emailSent: Boolean(payload.emailSent),
         emailReason: payload.emailReason ?? null,
       });
@@ -158,54 +144,36 @@ export default function AdminTeamClient({ currentUserId }: { currentUserId: stri
     await loadTeam();
   };
 
-  const handleResetPassword = async (
-    member: TeamMember,
-    mode: 'manual' | 'generate'
-  ) => {
+  const handleSendSetPasswordLink = async (member: TeamMember) => {
     setError(null);
     setNotice(null);
-    setCredentialBanner(null);
-
-    if (mode === 'manual' && resetPasswordInput.trim().length < 8) {
-      setError('New password must be at least 8 characters.');
-      return;
-    }
-
+    setLinkBanner(null);
     setBusyId(member.id);
+
     const res = await fetch(`/api/admin/team/${member.id}`, {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(
-        mode === 'generate'
-          ? { generatePassword: true }
-          : { newPassword: resetPasswordInput.trim() }
-      ),
+      body: JSON.stringify({ sendSetPasswordLink: true }),
     });
     setBusyId(null);
 
     const payload = (await res.json().catch(() => null)) as {
       message?: string;
-      generatedPassword?: string;
       emailSent?: boolean;
       emailReason?: string | null;
     } | null;
 
     if (!res.ok) {
-      setError(payload?.message ?? 'Unable to change worker password.');
+      setError(payload?.message ?? 'Unable to send set-password link.');
       return;
     }
 
-    setResetMemberId(null);
-    setResetPasswordInput('');
-    if (payload?.generatedPassword) {
-      setCredentialBanner({
-        title: `Password updated for ${member.displayName} (existing sessions revoked)`,
-        email: member.email,
-        password: payload.generatedPassword,
-        emailSent: Boolean(payload.emailSent),
-        emailReason: payload.emailReason ?? null,
-      });
-    }
+    setLinkBanner({
+      title: `Set-password link issued for ${member.displayName} (existing sessions revoked)`,
+      email: member.email,
+      emailSent: Boolean(payload?.emailSent),
+      emailReason: payload?.emailReason ?? null,
+    });
     await loadTeam();
   };
 
@@ -232,37 +200,13 @@ export default function AdminTeamClient({ currentUserId }: { currentUserId: stri
     await loadTeam();
   };
 
-  const handleDeleteWorker = async (member: TeamMember) => {
-    const confirmed = window.confirm(
-      `Permanently delete worker "${member.displayName}" (${member.email})? This cannot be undone. Use "Disable Worker" if you only want to pause access.`
-    );
-    if (!confirmed) return;
-
-    setBusyId(member.id);
-    setError(null);
-    setNotice(null);
-    const res = await fetch(`/api/admin/team/${member.id}`, {
-      method: 'DELETE',
-    });
-    setBusyId(null);
-
-    if (!res.ok) {
-      const payload = (await res.json().catch(() => null)) as { message?: string } | null;
-      setError(payload?.message ?? 'Unable to delete worker.');
-      return;
-    }
-
-    setNotice(`Worker "${member.displayName}" deleted permanently.`);
-    await loadTeam();
-  };
-
   return (
     <div className="space-y-6">
       <div>
         <h1 className="text-2xl font-bold text-foreground">Team &amp; Permissions</h1>
         <p className="text-sm text-foreground-muted">
-          Super Admin only. Worker passwords are auto-generated, emailed on creation, and managed
-          exclusively here.
+          Super Admin only. Workers receive a single-use, expiring link to set their password — no
+          plaintext passwords are ever emailed or displayed.
         </p>
       </div>
 
@@ -277,39 +221,24 @@ export default function AdminTeamClient({ currentUserId }: { currentUserId: stri
         </p>
       ) : null}
 
-      {credentialBanner ? (
-        <div className="space-y-2 rounded-xl border border-amber-300 bg-amber-50 p-4 text-xs text-amber-950">
+      {linkBanner ? (
+        <div className="space-y-1.5 rounded-xl border border-amber-300 bg-amber-50 p-4 text-xs text-amber-950">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <p className="text-sm font-semibold">{credentialBanner.title}</p>
-            <Badge variant={credentialBanner.emailSent ? 'success' : 'warning'}>
+            <p className="text-sm font-semibold">{linkBanner.title}</p>
+            <Badge variant={linkBanner.emailSent ? 'success' : 'warning'}>
               <Mail className="mr-1 h-3 w-3" />
-              {credentialBanner.emailSent
-                ? 'Credentials Emailed'
-                : credentialBanner.emailReason === 'EMAIL_NOT_CONFIGURED'
-                  ? 'Email Not Configured — Copy Manually'
-                  : `Email Failed (${credentialBanner.emailReason})`}
+              {linkBanner.emailSent
+                ? 'Set-Password Link Emailed'
+                : linkBanner.emailReason === 'EMAIL_NOT_CONFIGURED'
+                  ? 'Email Not Configured (RESEND_API_KEY missing)'
+                  : `Email Failed (${linkBanner.emailReason})`}
             </Badge>
           </div>
           <p className="text-amber-900">
-            Save or share these credentials now — this password is shown only once and is not stored
-            in plaintext.
+            {linkBanner.emailSent
+              ? `A single-use link valid for 24 hours was sent to ${linkBanner.email}.`
+              : `No plaintext password was created. Configure RESEND_API_KEY and click "Send Set-Password Link" again for ${linkBanner.email}.`}
           </p>
-          <div className="flex flex-wrap items-center gap-3 rounded-lg border border-amber-200 bg-white px-3 py-2 font-mono text-xs">
-            <span>
-              <strong>Email:</strong> {credentialBanner.email}
-            </span>
-            <span>
-              <strong>Password:</strong> {credentialBanner.password}
-            </span>
-            <Button
-              size="sm"
-              variant="outline"
-              onClick={() => handleCopyPassword(credentialBanner.password)}
-            >
-              {copied ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
-              <span>{copied ? 'Copied' : 'Copy'}</span>
-            </Button>
-          </div>
         </div>
       ) : null}
 
@@ -339,8 +268,8 @@ export default function AdminTeamClient({ currentUserId }: { currentUserId: stri
             </div>
 
             <p className="flex items-center gap-1.5 text-xs text-foreground-muted">
-              <Mail className="h-3.5 w-3.5 text-brand-primary" />A secure random password will be
-              generated automatically and emailed to the work email above.
+              <Mail className="h-3.5 w-3.5 text-brand-primary" />A single-use set-password link
+              (expires in 24 hours) will be emailed to the work email above.
             </p>
 
             <div className="space-y-1.5">
@@ -384,7 +313,6 @@ export default function AdminTeamClient({ currentUserId }: { currentUserId: stri
           {members.map((member) => {
             const isSuper = member.role === 'SUPER_ADMIN';
             const isSelf = member.id === currentUserId;
-            const isResetOpen = resetMemberId === member.id;
             return (
               <Card key={member.id}>
                 <CardContent className="space-y-3">
@@ -406,13 +334,10 @@ export default function AdminTeamClient({ currentUserId }: { currentUserId: stri
                           size="sm"
                           variant="outline"
                           disabled={busyId === member.id}
-                          onClick={() => {
-                            setResetMemberId(isResetOpen ? null : member.id);
-                            setResetPasswordInput('');
-                          }}
+                          onClick={() => handleSendSetPasswordLink(member)}
                         >
                           <KeyRound className="h-3.5 w-3.5" />
-                          <span>Change Password</span>
+                          <span>Send Set-Password Link</span>
                         </Button>
                         <Button
                           size="sm"
@@ -422,17 +347,6 @@ export default function AdminTeamClient({ currentUserId }: { currentUserId: stri
                         >
                           {member.isActive ? 'Disable Worker' : 'Re-enable Worker'}
                         </Button>
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          disabled={busyId === member.id}
-                          onClick={() => handleDeleteWorker(member)}
-                          aria-label={`Delete ${member.displayName}`}
-                          className="border-status-danger/40 text-status-danger hover:bg-status-danger-soft/50"
-                        >
-                          <Trash2 className="h-3.5 w-3.5" />
-                          <span>Delete</span>
-                        </Button>
                       </div>
                     ) : (
                       <span className="inline-flex items-center gap-1 text-xs text-foreground-subtle">
@@ -441,35 +355,6 @@ export default function AdminTeamClient({ currentUserId }: { currentUserId: stri
                       </span>
                     )}
                   </div>
-
-                  {!isSuper && isResetOpen ? (
-                    <div className="flex flex-wrap items-end gap-2 rounded-lg border border-border bg-surface-muted p-3">
-                      <div className="min-w-[220px] flex-1">
-                        <Input
-                          label="New Password (min 8 chars)"
-                          type="text"
-                          placeholder="Enter new password or auto-generate"
-                          value={resetPasswordInput}
-                          onChange={(e) => setResetPasswordInput(e.target.value)}
-                        />
-                      </div>
-                      <Button
-                        size="sm"
-                        disabled={busyId === member.id}
-                        onClick={() => handleResetPassword(member, 'manual')}
-                      >
-                        Save &amp; Email
-                      </Button>
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        disabled={busyId === member.id}
-                        onClick={() => handleResetPassword(member, 'generate')}
-                      >
-                        Generate Random &amp; Email
-                      </Button>
-                    </div>
-                  ) : null}
 
                   {!isSuper ? (
                     <div className="flex flex-wrap gap-2 border-t border-border pt-3">

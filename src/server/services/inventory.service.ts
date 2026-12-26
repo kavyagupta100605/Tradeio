@@ -73,19 +73,80 @@ export function validateVariantQuantity(
   };
 }
 
+function sanitizeVariant(
+  variant: ProductVariant,
+  isAuthorizedRetailer: boolean,
+  isDemoProduct: boolean
+): ProductVariant {
+  // Explicit allowlist — prevents unknown fields (e.g. costPrice, supplierPrice)
+  // from ever leaking to browsers or guests.
+  const base: ProductVariant = {
+    id: variant.id,
+    productId: variant.productId,
+    sku: variant.sku,
+    ram: variant.ram,
+    storage: variant.storage,
+    colorName: variant.colorName,
+    colorHex: variant.colorHex,
+    images: variant.images,
+    price: isAuthorizedRetailer ? variant.price : null,
+    moq: variant.moq,
+    stockQuantity: variant.stockQuantity,
+    availabilityStatus: variant.availabilityStatus,
+    ...(variant.isDemo ? { isDemo: true } : {}),
+  };
+
+  if (isDemoProduct && variant.demoWholesalePrice !== undefined) {
+    base.demoWholesalePrice = variant.demoWholesalePrice;
+  }
+
+  return base;
+}
+
 /**
- * Strips restricted wholesale pricing from a product before returning to guest users.
- * Enforces: Guest users must not receive restricted retailer pricing.
+ * Strips restricted wholesale pricing and any non-allowlisted fields (e.g. costPrice)
+ * before returning products to guests or retailers.
+ * Demo mode preview fields remain intact when product.isDemo === true.
  */
 export function redactPricingForGuest(product: Product, isAuthorizedRetailer: boolean): Product {
-  if (isAuthorizedRetailer) {
-    return product;
-  }
-  return {
-    ...product,
-    variants: product.variants.map((variant) => ({
-      ...variant,
-      price: null,
-    })),
+  const isDemoProduct = Boolean(product.isDemo);
+
+  const safeProduct: Product = {
+    id: product.id,
+    slug: product.slug,
+    title: product.title,
+    tagline: product.tagline,
+    brandId: product.brandId,
+    brandName: product.brandName,
+    categoryId: product.categoryId,
+    categorySlug: product.categorySlug,
+    modelNumber: product.modelNumber,
+    badge: product.badge,
+    rating: product.rating,
+    reviewCount: product.reviewCount,
+    overview: product.overview,
+    thumbnail: product.thumbnail,
+    images: product.images,
+    productImages: product.productImages,
+    manufacturer: product.manufacturer,
+    releaseYear: product.releaseYear,
+    detailedSpecs: product.detailedSpecs,
+    createdAt: product.createdAt,
+    specs: product.specs,
+    variants: product.variants.map((variant) =>
+      sanitizeVariant(variant, isAuthorizedRetailer, isDemoProduct)
+    ),
+    relatedProductIds: product.relatedProductIds,
+    updatedAt: product.updatedAt,
   };
+
+  if (isDemoProduct) {
+    safeProduct.isDemo = true;
+    safeProduct.demoPrice = product.demoPrice ?? null;
+    safeProduct.demoCurrency = product.demoCurrency;
+    safeProduct.demoDiscountPercent = product.demoDiscountPercent ?? null;
+    safeProduct.demoSku = product.demoSku ?? null;
+  }
+
+  return safeProduct;
 }

@@ -40,15 +40,33 @@ export interface EmailSendResult {
 }
 
 /**
- * Sends worker login credentials using Resend HTTP API when RESEND_API_KEY is set.
- * In local dev without an API key, returns { sent: false, reason } cleanly so the
- * Super Admin can still view and copy the one-time generated password.
+ * Resolves the effective email recipient and subject.
+ * EMAIL_TEST_RECIPIENT is strictly ignored when NODE_ENV === 'production' so
+ * real customer/worker emails are never misrouted in production.
  */
+export function resolveEmailRecipient(
+  to: string,
+  subject: string
+): { to: string; subject: string } {
+  const isProd = process.env.NODE_ENV === 'production';
+  const testTo = isProd ? undefined : process.env.EMAIL_TEST_RECIPIENT?.trim();
+  if (testTo) {
+    return {
+      to: testTo,
+      subject: `[Test for ${to}] ${subject}`,
+    };
+  }
+  return { to, subject };
+}
 
-export async function sendWorkerCredentialsEmail(params: {
+/**
+ * Sends a single-use, expiring set-password link (24-hour expiry) to an admin worker.
+ * Never emails plaintext passwords.
+ */
+export async function sendWorkerSetPasswordEmail(params: {
   to: string;
   displayName: string;
-  password: string;
+  token: string;
   isReset?: boolean;
 }): Promise<EmailSendResult> {
   const apiKey = process.env.RESEND_API_KEY?.trim();
@@ -57,24 +75,32 @@ export async function sendWorkerCredentialsEmail(params: {
   }
 
   const from = process.env.EMAIL_FROM?.trim() || 'MarketBridge <onboarding@resend.dev>';
-  const testTo = process.env.EMAIL_TEST_RECIPIENT?.trim();
-  const appUrl = process.env.NEXT_PUBLIC_APP_URL?.trim() || 'http://localhost:3000';
+  const appUrl = (process.env.NEXT_PUBLIC_APP_URL?.trim() || 'http://localhost:3000').replace(
+    /\/$/,
+    ''
+  );
+  const setPasswordUrl = `${appUrl}/set-password?token=${encodeURIComponent(params.token)}`;
 
-  const subject = params.isReset
-    ? 'Your MarketBridge Admin Password Has Been Updated'
-    : 'Your MarketBridge Admin Worker Account Credentials';
+  const rawSubject = params.isReset
+    ? 'Reset Your MarketBridge Admin Password'
+    : 'Set Your MarketBridge Admin Worker Password';
+  const target = resolveEmailRecipient(params.to, rawSubject);
+
   const text = [
     `Hi ${params.displayName},`,
     '',
     params.isReset
-      ? 'A Super Admin has updated your MarketBridge Admin Panel password.'
+      ? 'A Super Admin has sent you a link to set a new MarketBridge Admin Panel password.'
       : 'A Super Admin has created your MarketBridge Admin Panel worker account.',
     '',
-    `Login URL: ${appUrl.replace(/\/$/, '')}/admin/login`,
-    `Email: ${params.to}`,
-    `Password: ${params.password}`,
+    'Use this single-use link to set your password (expires in 24 hours):',
     '',
-    'Please keep these credentials private.',
+    setPasswordUrl,
+    '',
+    `Login URL after setting your password: ${appUrl}/admin/login`,
+    `Work Email: ${params.to}`,
+    '',
+    'If you did not expect this email, please contact your Super Admin.',
   ].join('\n');
 
   try {
@@ -86,8 +112,8 @@ export async function sendWorkerCredentialsEmail(params: {
       },
       body: JSON.stringify({
         from,
-        to: [testTo || params.to],
-        subject: testTo ? `[Test for ${params.to}] ${subject}` : subject,
+        to: [target.to],
+        subject: target.subject,
         text,
       }),
     });
@@ -117,11 +143,13 @@ export async function sendPasswordResetEmail(params: {
   }
 
   const from = process.env.EMAIL_FROM?.trim() || 'MarketBridge <onboarding@resend.dev>';
-  const testTo = process.env.EMAIL_TEST_RECIPIENT?.trim();
-  const appUrl = (process.env.NEXT_PUBLIC_APP_URL?.trim() || 'http://localhost:3000').replace(/\/$/, '');
+  const appUrl = (process.env.NEXT_PUBLIC_APP_URL?.trim() || 'http://localhost:3000').replace(
+    /\/$/,
+    ''
+  );
   const resetUrl = `${appUrl}/reset-password?token=${encodeURIComponent(params.resetToken)}`;
 
-  const subject = 'Reset Your MarketBridge Password';
+  const target = resolveEmailRecipient(params.to, 'Reset Your MarketBridge Password');
   const text = [
     `Hi ${params.displayName},`,
     '',
@@ -142,8 +170,8 @@ export async function sendPasswordResetEmail(params: {
       },
       body: JSON.stringify({
         from,
-        to: [testTo || params.to],
-        subject: testTo ? `[Test for ${params.to}] ${subject}` : subject,
+        to: [target.to],
+        subject: target.subject,
         text,
       }),
     });

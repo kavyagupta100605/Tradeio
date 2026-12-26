@@ -48,7 +48,9 @@ export default function AdminLoginPage() {
       return;
     }
 
-    router.push(payload?.data?.mustChangePassword ? '/admin/change-password' : '/admin');
+    const needsChange =
+      payload?.data?.role === 'SUPER_ADMIN' && Boolean(payload?.data?.mustChangePassword);
+    router.push(needsChange ? '/admin/change-password' : '/admin');
     router.refresh();
   };
 
