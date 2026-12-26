@@ -17,7 +17,7 @@ The repository is a sizeable Next.js demo with a useful separation between store
 The biggest problems are not that the project needs more architecture. They are inconsistent rules, disconnected data paths, and incomplete end-to-end flows:
 
 1. Admin account lifecycle behaviour contradicts the written RBAC plan.
-2. The admin product database is not the data source used by the public demo catalog.
+2. The admin product screen currently implements product/inventory CRUD rather than its intended image-upload-only workflow.
 3. Registration rate limiting does not count failed attempts.
 4. KYC upload and review paths need stronger failure handling and audit coverage.
 5. Cart APIs trust client-supplied demo metadata and do not validate MOQ/stock on the server.
@@ -102,26 +102,32 @@ Invalid payloads, duplicate emails, and other failed registration attempts do no
 - Add route-level tests for invalid payloads, duplicate email attempts, and the expected 429 response.
 - Keep generic error response policy separate from the rate-limit counter.
 
-### AUD-004 — Admin product CRUD is disconnected from the public storefront catalog
+### AUD-004 — Admin product module does not match its intended image-upload-only purpose
 
-**Severity:** P1 for demo coherence; P1 before integrating a real catalog  
-**Files:** **src/app/api/admin/products/route.ts**, **src/app/api/admin/products/[id]/route.ts**, **src/server/repositories/index.ts**, **src/modules/demo-inventory/repositories/demo-inventory.repository.ts**, **src/server/repositories/api.repository.ts**
+**Severity:** P2 — scope mismatch / incomplete feature  
+**Files:** **src/app/admin/(dashboard)/products/products-client.tsx**, **src/app/api/admin/products/route.ts**, **src/app/api/admin/products/[id]/route.ts**, **prisma/schema.prisma**
 
-The admin product endpoints create and update records in the local Prisma Product/ProductVariant tables.
+**Design clarification from the project owner:** The Admin Product module is intended only for uploading/managing product images. It is not intended to be the source of product titles, SKUs, stock, MOQ, or wholesale prices for the storefront.
 
-The public catalog does not read those Prisma models:
-- demo mode reads the hardcoded DEMO_PHONE_PRODUCTS dataset;
-- backend mode reads an external HTTP API through ApiProductRepository;
-- unconfigured mode returns empty inventory.
+That means the earlier concern that admin-created products do not appear in the public catalog is **not a defect against the intended design**. The storefront can continue to use the dedicated demo inventory / external catalog provider for product data.
 
-As a result, adding or editing a product in the admin panel does not make that product appear in the public demo catalog. This makes the two screens look connected while they actually use different sources of truth.
+However, the current implementation does not appear to deliver the stated image-upload purpose:
+- The admin page is titled “Products & Inventory”.
+- Its form creates a product with brand, title, SKU, stock quantity, MOQ, and wholesale price.
+- The API writes Product/ProductVariant rows to Prisma.
+- The page contains no file input, image picker, upload action, image preview, or image assignment workflow.
+- The product detail view reads image URLs from the catalog product data; the inspected admin module does not populate those URLs.
+
+The current code therefore looks like a separate product/inventory CRUD prototype, not an image management module.
 
 **Recommended correction**
-For a simple trial, choose one of these approaches:
-1. Make the demo catalog read the same Prisma Product/ProductVariant records that the admin panel edits; or
-2. Clearly label the admin product screen as an isolated database-management prototype and do not imply its changes update the storefront.
+1. Do not connect the admin-created Prisma product rows to the public demo catalog solely to resolve this audit item.
+2. Decide whether images should be attached to a stable SKU/variant, product ID, or product slug. SKU/variant is likely the most useful if each colour/storage variant can have different photos.
+3. Implement only the image workflow needed for the demo: select/upload image, validate file type/size, store it in an image-capable object store or approved image host, save the resulting URL and association, and show a preview.
+4. Keep product descriptions, pricing, MOQ, and stock in the existing demo dataset/provider unless the project scope explicitly changes.
+5. Remove or hide the unrelated product creation, stock, MOQ, price, and delete controls if they are not needed for image management.
 
-Do not add a complicated merge layer just for the demo. A single source of truth is enough.
+**Scope note:** This finding replaces the earlier claim that admin product CRUD must feed the storefront. That integration is not required by the clarified design.
 
 ### AUD-005 — KYC upload reads the entire file before enforcing the 2 MB limit
 
@@ -173,7 +179,7 @@ The same handler catches every exception and returns NOT_FOUND/404. A database o
 
 The PATCH handler does not accept or read its route context. It updates a ProductVariant using variantId supplied in the request body.
 
-The URL suggests that the operation is scoped to /api/admin/products/{productId}, but the actual update is scoped only by the body variant ID. A client can send a variant ID unrelated to the URL product ID.
+The URL suggests that the operation is scoped to /api/admin/products/{productId}, but the actual update is scoped only by the body variant ID. A client can send a variant ID unrelated to the URL product ID. Since the clarified intended purpose of this admin module is image management, first decide whether this stock/price PATCH endpoint should exist at all. If it is removed as out-of-scope, this specific defect no longer needs a fix.
 
 **Recommended correction**
 - Read the route product ID.
@@ -263,7 +269,7 @@ For example, the API does not prevent moving a delivered order back to placed.
 - For the demo, either restrict the UI/API to a small documented set of transitions or explicitly mark the order status editor as simulated.
 - Before real order processing, add a transition map and audit the actor, previous status, new status, and note.
 
-### AUD-015 — Admin product changes are not audited
+### AUD-015 — Product/inventory admin endpoints add scope not required by image management
 
 **Severity:** P2  
 **Files:** **src/app/api/admin/products/route.ts**, **src/app/api/admin/products/[id]/route.ts**
@@ -398,7 +404,7 @@ These are not all bugs. They are important boundaries to keep explicit in the de
 | Stock alerts | Zustand/localStorage simulated waitlist only | Keep “Simulated” wording |
 | KYC uploads | Require configured private object storage | Show a clear setup state when storage is unavailable |
 | External inventory API | Backend repository is an HTTP adapter contract; no live provider is configured by default | Do not claim live supplier inventory |
-| Product photos | Static demo assets exist; SKU-based admin photo upload is planned, not implemented | Keep the roadmap distinction |
+| Product photos | Static demo assets exist; the admin screen currently has no image upload control | Implement the intended image-only workflow; do not turn it into inventory CRUD |
 | Translations | Shared navigation labels have eight languages; full page-level translations are deferred | Do not describe the whole app as fully translated |
 | GSTIN | Format regex validation exists; no government GST registration lookup/check is performed | Label it format validation, not GST verification |
 
@@ -509,7 +515,7 @@ Prioritise tests for the defects in this report rather than trying to reach an a
 - registration rate-limit failures;
 - worker create/forced-password policy;
 - hard-delete vs soft-disable policy;
-- product PATCH URL/body ownership;
+- remove out-of-scope product inventory endpoints or, if retained, test product PATCH URL/body ownership;
 - admin product changes appearing in the storefront if that connection is implemented;
 - KYC oversized upload and storage/database failure cleanup;
 - cart quantity/MOQ/stock validation before checkout;
@@ -547,7 +553,7 @@ Do not try to fix every item at once. For this demo, the smallest useful sequenc
 - [ ] AUD-001: Remove or explicitly justify hard deletion of workers.
 - [ ] AUD-002: Choose and implement one worker password policy.
 - [ ] AUD-003: Fix registration rate-limit counting.
-- [ ] AUD-004: Decide whether admin products should feed the storefront or remain isolated.
+- [ ] AUD-004: Replace the current inventory CRUD screen with the intended image-upload-only workflow; keep catalog data in its existing provider.
 - [ ] AUD-008: Scope product PATCH to the URL product.
 - [ ] AUD-007: Audit overall KYC decisions and stop masking unexpected errors.
 
@@ -622,6 +628,6 @@ Do not run migrations against a real or shared database as part of this audit.
 
 **The current repository is suitable as a clearly labelled demo/trial foundation, provided the disabled and simulated flows remain explicit.** It should not yet be described as a complete operational B2B marketplace.
 
-The most valuable improvements are to make the existing flows truthful and consistent, connect the admin product data to the catalog if that is part of the demo, close the KYC upload/error-handling gaps, and add repeatable quality checks.
+The most valuable improvements are to make the existing flows truthful and consistent, implement the intended product-image upload workflow without coupling it to the demo catalog, close the KYC upload/error-handling gaps, and add repeatable quality checks.
 
 The goal is not more files or more layers. The goal is fewer competing sources of truth, fewer misleading success states, and a small set of reliable demo journeys.
